@@ -1,0 +1,443 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Jarvis</title>
+<style>
+:root {
+  --ink: #0d1820;
+  --deck: #14232e;
+  --deck-2: #1c3140;
+  --seam: #2b4251;
+  --text: #dbe7ec;
+  --muted: #8fa7b3;
+  --arc: #5fd4f4;
+  --ram: #9db7ff;
+  --bat: #7ee0a0;
+  --amber: #f2b035;
+  --coral: #ff7a66;
+  --font: "Bahnschrift", "DIN Alternate", "Roboto Condensed", "Segoe UI Variable Text", "Segoe UI", system-ui,
+          "Nirmala UI", "Noto Sans Tamil", "Tamil Sangam MN", sans-serif;
+  --mono: "Cascadia Mono", "Cascadia Code", Consolas, "SF Mono", ui-monospace, monospace;
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body { background: var(--ink); color: var(--text); font: 16px/1.5 var(--font); -webkit-font-smoothing: antialiased; }
+button, input, select { font: inherit; color: inherit; }
+:focus-visible { outline: 2px solid var(--arc); outline-offset: 2px; }
+
+.app { max-width: 880px; height: 100dvh; margin: 0 auto; display: grid;
+       grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr) auto; }
+
+/* ---------- header: the reactor is the gauge ---------- */
+.top { display: grid; grid-template-columns: auto 1fr auto; gap: 20px; align-items: center;
+       padding: 16px 20px 14px; border-bottom: 1px solid var(--seam); }
+.reactor { width: 112px; height: 112px; display: block; }
+.reactor .track { fill: none; stroke: var(--deck-2); stroke-width: 5; }
+.reactor .arc { fill: none; stroke-width: 5; stroke-linecap: round; transition: stroke-dasharray .7s ease, stroke .3s; }
+.reactor .cpu { stroke: var(--arc); }
+.reactor .ram { stroke: var(--ram); }
+.reactor .bat { stroke: var(--bat); }
+.reactor .core { fill: var(--arc); opacity: .4; transition: fill .3s, opacity .3s; }
+.reactor .tick { fill: none; stroke: var(--arc); stroke-width: 1.5; stroke-dasharray: 1 5.1; opacity: 0;
+                 transform-box: view-box; transform-origin: 60px 60px; transition: opacity .3s; }
+body[data-mode="think"] .core { animation: pulse 1.1s ease-in-out infinite; filter: drop-shadow(0 0 5px var(--arc)); }
+body[data-mode="think"] .tick { opacity: .7; animation: spin 7s linear infinite; }
+body[data-mode="listen"] .core { fill: var(--amber); animation: pulse 1.6s ease-in-out infinite; }
+body[data-mode="wait"] .core { fill: var(--amber); opacity: .95; }
+@keyframes pulse { 0%, 100% { opacity: .3; } 50% { opacity: 1; } }
+@keyframes spin { to { transform: rotate(360deg); } }
+
+.ident h1 { margin: 0; font-size: 30px; font-weight: 600; letter-spacing: .01em; line-height: 1.1; }
+.status { margin: 2px 0 8px; color: var(--muted); }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 14px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.legend i { width: 14px; height: 4px; border-radius: 2px; display: inline-block; }
+.legend b { color: var(--text); font-weight: 500; }
+.meta { text-align: right; font-size: 14px; color: var(--muted); line-height: 1.4; }
+.meta .brain { color: var(--text); }
+
+/* ---------- conversation ---------- */
+.log { overflow-y: auto; padding: 18px 20px; display: flex; flex-direction: column; gap: 16px; }
+.turn.user { align-self: flex-end; max-width: 82%; border: 1px solid var(--arc); background: rgba(95, 212, 244, .07);
+             border-radius: 10px 10px 2px 10px; padding: 8px 13px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.turn.jarvis { border-left: 2px solid var(--seam); padding-left: 14px; display: flex; flex-direction: column; gap: 6px; }
+.answer { max-width: 68ch; font-size: 17px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.answer:empty { display: none; }
+.step { font-family: var(--mono); font-size: 13px; color: var(--muted); overflow-wrap: anywhere; }
+.step .fn { color: var(--arc); }
+.step.bad .fn { color: var(--coral); }
+.step .out { display: block; margin: 3px 0 2px 4px; padding-left: 10px; border-left: 1px dashed var(--seam);
+             white-space: pre-wrap; max-height: 9.5em; overflow: auto; font-size: 12.5px; }
+.note { align-self: center; color: var(--muted); font-size: 14px; text-align: center; max-width: 60ch; }
+.note.bad { color: var(--coral); }
+.empty { margin: auto 0; max-width: 52ch; }
+.empty p { margin: 0 0 14px; font-size: 18px; }
+.try { display: flex; flex-wrap: wrap; gap: 8px; }
+
+/* ---------- approval, docked above the composer ---------- */
+.approval { margin: 0 20px 12px; padding: 12px 14px; border: 1px solid var(--amber); border-left-width: 4px;
+            border-radius: 6px; background: rgba(242, 176, 53, .09); }
+.approval[hidden] { display: none; }
+.approval h2 { margin: 0 0 6px; font-size: 17px; font-weight: 600; }
+.approval pre { margin: 0 0 10px; padding: 8px 10px; background: var(--ink); border-radius: 4px; font: 12.5px/1.45 var(--mono);
+                white-space: pre-wrap; overflow-wrap: anywhere; max-height: 10em; overflow: auto; color: var(--muted); }
+.approval .row { display: flex; gap: 8px; align-items: center; }
+.approval small { color: var(--muted); margin-left: auto; }
+.allow { background: var(--amber); border-color: var(--amber); color: #2a1c00; font-weight: 600; }
+
+/* ---------- composer ---------- */
+.composer { padding: 10px 20px 16px; border-top: 1px solid var(--seam); }
+.keys { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 10px; scrollbar-width: thin; }
+.keys button { flex: none; font-size: 14px; padding: 5px 11px; }
+.entry { display: flex; gap: 8px; }
+.entry input[type=text] { flex: 1; min-width: 0; background: var(--deck); border: 1px solid var(--seam); border-radius: 8px; padding: 12px 14px; }
+.entry input[type=text]::placeholder { color: var(--muted); }
+.entry input[type=text]:focus { border-color: var(--arc); outline: none; box-shadow: 0 0 0 2px rgba(95, 212, 244, .25); }
+.opts { display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: center; margin-top: 8px; color: var(--muted); font-size: 14px; }
+.opts label { display: inline-flex; align-items: center; gap: 6px; }
+.opts select { background: var(--deck); border: 1px solid var(--seam); border-radius: 6px; padding: 3px 6px; }
+.opts .hint { margin-left: auto; }
+
+button { background: var(--deck); border: 1px solid var(--seam); border-radius: 6px; padding: 8px 14px; cursor: pointer;
+         transition: border-color .15s, background .15s; }
+button:hover:not(:disabled) { border-color: var(--arc); }
+button:disabled { opacity: .45; cursor: not-allowed; }
+.go { background: var(--arc); border-color: var(--arc); color: #04212b; font-weight: 600; }
+.mic[aria-pressed="true"] { border-color: var(--amber); color: var(--amber); }
+
+@media (max-width: 640px) {
+  .top { grid-template-columns: auto 1fr; gap: 14px; }
+  .reactor { width: 84px; height: 84px; }
+  .ident h1 { font-size: 24px; }
+  .meta { grid-column: 1 / -1; text-align: left; display: flex; justify-content: space-between; gap: 12px; }
+  .opts .hint { display: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}
+</style>
+</head>
+<body data-mode="idle">
+<div class="app">
+  <header class="top">
+    <svg class="reactor" viewBox="0 0 120 120" role="img" aria-label="Gauges for processor, memory and battery">
+      <circle class="tick" cx="60" cy="60" r="58"/>
+      <circle class="track" cx="60" cy="60" r="50"/>
+      <circle class="arc cpu" id="g-cpu" cx="60" cy="60" r="50" transform="rotate(-90 60 60)"/>
+      <circle class="track" cx="60" cy="60" r="40"/>
+      <circle class="arc ram" id="g-ram" cx="60" cy="60" r="40" transform="rotate(-90 60 60)"/>
+      <circle class="track" cx="60" cy="60" r="30"/>
+      <circle class="arc bat" id="g-bat" cx="60" cy="60" r="30" transform="rotate(-90 60 60)"/>
+      <circle class="core" cx="60" cy="60" r="14"/>
+    </svg>
+    <div class="ident">
+      <h1>Jarvis</h1>
+      <p class="status" id="status" aria-live="polite">Connecting</p>
+      <div class="legend">
+        <span><i style="background:var(--arc)"></i>Processor <b id="v-cpu">n/a</b></span>
+        <span><i style="background:var(--ram)"></i>Memory <b id="v-ram">n/a</b></span>
+        <span><i style="background:var(--bat)"></i>Battery <b id="v-bat">n/a</b></span>
+      </div>
+    </div>
+    <div class="meta">
+      <div class="brain" id="brain">No brain yet</div>
+      <div id="clock"></div>
+    </div>
+  </header>
+
+  <main class="log" id="log" role="log" aria-live="polite">
+    <div class="empty" id="empty">
+      <p>Tell me what to do on this PC. Type below, or press the mic and speak.</p>
+      <div class="try" id="try"></div>
+    </div>
+  </main>
+
+  <footer>
+    <section class="approval" id="approval" hidden aria-live="assertive">
+      <h2 id="ap-title"></h2>
+      <pre id="ap-args"></pre>
+      <div class="row">
+        <button class="allow" id="ap-allow" type="button">Allow</button>
+        <button id="ap-deny" type="button">Deny</button>
+        <small>Press Y to allow, N to deny</small>
+      </div>
+    </section>
+    <div class="composer">
+      <div class="keys" id="keys"></div>
+      <form class="entry" id="form" autocomplete="off">
+        <input type="text" id="input" placeholder="Open Chrome, volume 40, battery, remind me in 10 minutes..." aria-label="Message to Jarvis" maxlength="2000">
+        <button type="button" class="mic" id="mic" aria-pressed="false" title="Speak a command">Mic</button>
+        <button type="submit" class="go" id="send">Send</button>
+      </form>
+      <div class="opts">
+        <label>Voice language
+          <select id="lang">
+            <option value="en-IN">English (India)</option>
+            <option value="ta-IN">Tamil</option>
+            <option value="en-US">English (US)</option>
+          </select>
+        </label>
+        <label><input type="checkbox" id="speak"> Speak replies</label>
+        <span class="hint">Press / to type</span>
+      </div>
+    </div>
+  </footer>
+</div>
+
+<script>
+(() => {
+  const $ = (s) => document.querySelector(s);
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  const store = {
+    get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } },
+    set(k, v) { try { localStorage.setItem(k, v); } catch (e) {} },
+  };
+
+  // The token arrives once in the address (printed by the terminal), then lives in this tab only.
+  let token = "";
+  try {
+    const q = new URLSearchParams(location.search).get("t");
+    if (q) { sessionStorage.setItem("jarvis-token", q); history.replaceState(null, "", location.pathname); }
+    token = sessionStorage.getItem("jarvis-token") || "";
+  } catch (e) {}
+
+  async function api(path, body) {
+    const opt = { headers: { "X-Jarvis-Token": token } };
+    if (body !== undefined) {
+      opt.method = "POST";
+      opt.headers["Content-Type"] = "application/json";
+      opt.body = JSON.stringify(body);
+    }
+    const r = await fetch(path, opt);
+    if (r.status === 401) throw new Error("auth");
+    if (!r.ok) {
+      let msg = r.statusText;
+      try { msg = (await r.json()).error || msg; } catch (e) {}
+      throw new Error(msg);
+    }
+    return r.json();
+  }
+
+  // ---------- state ----------
+  const els = { log: $("#log"), input: $("#input"), send: $("#send"), mic: $("#mic"), lang: $("#lang"), speak: $("#speak") };
+  let busy = false, listening = false, waiting = false, authShown = false;
+  const STATUS = { idle: "Ready", think: "Working on it", listen: "Listening", wait: "Waiting for your approval" };
+
+  function render() {
+    const mode = waiting ? "wait" : busy ? "think" : listening ? "listen" : "idle";
+    document.body.dataset.mode = mode;
+    if (!authShown) $("#status").textContent = STATUS[mode];
+    els.send.disabled = busy;
+  }
+
+  // ---------- gauges ----------
+  function gauge(id, pct, labelId, text) {
+    const el = $(id), c = 2 * Math.PI * +el.getAttribute("r");
+    const p = pct == null ? 0 : Math.max(0, Math.min(100, pct));
+    el.style.strokeDasharray = `${(c * p) / 100} ${c}`;
+    el.style.opacity = pct == null ? 0 : 1;
+    $(labelId).textContent = text;
+  }
+  function paintStatus(s) {
+    gauge("#g-cpu", s.cpu, "#v-cpu", s.cpu == null ? "n/a" : Math.round(s.cpu) + "%");
+    gauge("#g-ram", s.ram, "#v-ram", s.ram == null ? "n/a" : Math.round(s.ram) + "%");
+    const low = s.battery != null && s.battery < 20 && !s.plugged;
+    $("#g-bat").style.stroke = low ? "var(--coral)" : "";
+    gauge("#g-bat", s.battery, "#v-bat", s.battery == null ? "none" : s.battery + "%" + (s.plugged ? " charging" : ""));
+    $("#brain").textContent = s.brain;
+    if (!els.lang.dataset.set && s.voice_lang) { els.lang.value = s.voice_lang; }
+  }
+  function tickClock() {
+    $("#clock").textContent = new Date().toLocaleString([], { weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
+  }
+
+  // ---------- transcript ----------
+  function scroll() { els.log.scrollTop = els.log.scrollHeight; }
+  function hideEmpty() { const e = $("#empty"); if (e) e.remove(); }
+  function note(text, bad) {
+    hideEmpty();
+    const n = document.createElement("div");
+    n.className = "note" + (bad ? " bad" : "");
+    n.textContent = text;
+    els.log.append(n); scroll();
+  }
+  function addUser(text) {
+    hideEmpty();
+    const d = document.createElement("div");
+    d.className = "turn user"; d.textContent = text;
+    els.log.append(d); scroll();
+  }
+  function newReply() {
+    hideEmpty();
+    const d = document.createElement("div"); d.className = "turn jarvis";
+    const a = document.createElement("div"); a.className = "answer";
+    d.append(a); els.log.append(d); scroll();
+    return { root: d, answer: a, steps: [] };
+  }
+  function fmtArgs(args) {
+    const t = Object.entries(args || {}).map(([k, v]) => `${k}: ${typeof v === "string" ? v : JSON.stringify(v)}`).join(", ");
+    return t.length > 140 ? t.slice(0, 137) + "..." : t;
+  }
+  function addStep(turn, name, args, bad) {
+    const s = document.createElement("div"); s.className = "step" + (bad ? " bad" : "");
+    const fn = document.createElement("span"); fn.className = "fn"; fn.textContent = name;
+    s.append(fn, document.createTextNode("  " + fmtArgs(args)));
+    turn.root.insertBefore(s, turn.answer);
+    turn.steps.push(s); scroll();
+    return s;
+  }
+  function setOut(step, text) {
+    let o = step.querySelector(".out");
+    if (!o) { o = document.createElement("span"); o.className = "out"; step.append(o); }
+    o.textContent = text; scroll();
+  }
+  function speak(text) {
+    if (!els.speak.checked || !("speechSynthesis" in window)) return;
+    speechSynthesis.cancel();
+    const u = new SpeechSynthesisUtterance(String(text).slice(0, 400));
+    u.lang = els.lang.value;
+    speechSynthesis.speak(u);
+  }
+
+  // ---------- approvals ----------
+  let shownApproval = null, currentJob = null;
+  function showPending(p) {
+    const box = $("#approval");
+    if (!p) { box.hidden = true; shownApproval = null; waiting = false; render(); return; }
+    const key = p.tool + JSON.stringify(p.args);
+    if (shownApproval === key) return;
+    shownApproval = key; waiting = true;
+    $("#ap-title").textContent = p.reason || ("Allow " + p.tool + "?");
+    $("#ap-args").textContent = p.tool + "\n" + JSON.stringify(p.args, null, 2);
+    box.hidden = false; render();
+    $("#ap-deny").focus();
+  }
+  async function decide(approve) {
+    if (!shownApproval || !currentJob) return;
+    $("#approval").hidden = true; shownApproval = null; waiting = false; render();
+    try { await api("/api/confirm", { job: currentJob, approve }); } catch (e) { note("Could not send your answer: " + e.message, true); }
+  }
+  $("#ap-allow").addEventListener("click", () => decide(true));
+  $("#ap-deny").addEventListener("click", () => decide(false));
+
+  // ---------- running a request ----------
+  async function runJob(start, direct) {
+    busy = true; render();
+    const turn = newReply();
+    let lastStep = null;
+    try {
+      const { job } = await start();
+      currentJob = job;
+      let since = 0, done = false;
+      while (!done) {
+        const d = await api(`/api/job/${job}?since=${since}`);
+        since = d.next; done = d.done;
+        for (const ev of d.events) {
+          if (ev.kind === "tool") lastStep = addStep(turn, ev.name, ev.args, false);
+          else if (ev.kind === "result" && lastStep) setOut(lastStep, ev.text);
+          else if (ev.kind === "blocked") { const s = addStep(turn, ev.name, {}, true); setOut(s, ev.text); }
+          else if (ev.kind === "denied") { const s = addStep(turn, ev.name, {}, true); setOut(s, "You declined this."); }
+          else if (ev.kind === "error") { turn.answer.textContent = ev.text; }
+          else if (ev.kind === "final" && !direct) {
+            turn.answer.textContent = ev.text;
+            // when the answer repeats a tool result word for word, show it once
+            turn.steps.forEach((s) => { const o = s.querySelector(".out"); if (o && o.textContent === ev.text) o.remove(); });
+            speak(ev.text);
+          }
+        }
+        showPending(d.pending);
+        if (!done) await sleep(350);
+      }
+    } catch (e) {
+      note(e.message === "auth" ? "Jarvis rejected this page. Open the address printed in the terminal window; it ends with ?t= and a code."
+                                : "Something went wrong: " + e.message, true);
+    } finally {
+      busy = false; currentJob = null; showPending(null); render(); scroll();
+    }
+  }
+  function send(text) {
+    text = text.trim();
+    if (!text || busy) return;
+    els.input.value = ""; addUser(text);
+    runJob(() => api("/api/chat", { text }), false);
+  }
+
+  // ---------- controls ----------
+  $("#form").addEventListener("submit", (e) => { e.preventDefault(); send(els.input.value); });
+
+  const KEYS = [
+    ["Volume down", "volume", { action: "down" }], ["Volume up", "volume", { action: "up" }],
+    ["Mute", "volume", { action: "mute" }], ["Play or pause", "media", { action: "play_pause" }],
+    ["Next track", "media", { action: "next" }], ["Lock screen", "lock_screen", {}], ["Screenshot", "screenshot", {}],
+  ];
+  for (const [label, tool, args] of KEYS) {
+    const b = document.createElement("button");
+    b.type = "button"; b.textContent = label;
+    b.addEventListener("click", () => {
+      if (busy) return;
+      addUser(label);
+      runJob(() => api("/api/action", { tool, args }), true);
+    });
+    $("#keys").append(b);
+  }
+  for (const t of ["Open Chrome", "Volume 40", "How much battery is left?", "Remind me in 10 minutes to stretch", "Chrome open pannu"]) {
+    const b = document.createElement("button");
+    b.type = "button"; b.className = "chip"; b.textContent = t;
+    b.addEventListener("click", () => send(t));
+    $("#try").append(b);
+  }
+
+  // Voice input (the browser's own speech recognition; works in Chrome and Edge)
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  let rec = null;
+  if (!SR) { els.mic.disabled = true; els.mic.title = "Voice input needs Chrome or Edge"; }
+  els.mic.addEventListener("click", () => {
+    if (!SR || busy) return;
+    if (rec) { rec.stop(); return; }
+    rec = new SR(); rec.lang = els.lang.value; rec.interimResults = true;
+    let heard = "";
+    rec.onresult = (e) => {
+      let t = ""; for (const r of e.results) t += r[0].transcript;
+      els.input.value = t; heard = e.results[e.results.length - 1].isFinal ? t : "";
+    };
+    rec.onerror = (e) => note(e.error === "not-allowed" ? "Microphone access is blocked. Allow it from the address bar and try again." : "Voice input stopped: " + e.error, true);
+    rec.onend = () => { rec = null; listening = false; els.mic.setAttribute("aria-pressed", "false"); render(); if (heard) send(heard); };
+    listening = true; els.mic.setAttribute("aria-pressed", "true"); render();
+    try { rec.start(); } catch (e) { rec = null; listening = false; render(); }
+  });
+
+  els.lang.addEventListener("change", () => { els.lang.dataset.set = "1"; store.set("jarvis-lang", els.lang.value); });
+  els.speak.addEventListener("change", () => store.set("jarvis-speak", els.speak.checked ? "1" : "0"));
+  if (store.get("jarvis-lang")) { els.lang.value = store.get("jarvis-lang"); els.lang.dataset.set = "1"; }
+  els.speak.checked = store.get("jarvis-speak") === "1";
+
+  document.addEventListener("keydown", (e) => {
+    const typing = /^(INPUT|SELECT|TEXTAREA)$/.test(document.activeElement.tagName);
+    if (!$("#approval").hidden && !typing) {
+      if (e.key === "y" || e.key === "Y") { e.preventDefault(); decide(true); }
+      if (e.key === "n" || e.key === "N" || e.key === "Escape") { e.preventDefault(); decide(false); }
+    } else if (e.key === "/" && !typing) { e.preventDefault(); els.input.focus(); }
+  });
+
+  // ---------- status polling ----------
+  async function poll() {
+    try {
+      const s = await api("/api/status");
+      authShown = false; paintStatus(s); render();
+      for (const a of s.alerts || []) { note(a.text); speak(a.text); }
+    } catch (e) {
+      if (e.message === "auth") {
+        authShown = true;
+        $("#status").textContent = "Not signed in. Open the address from the terminal window.";
+      } else { $("#status").textContent = "Lost connection to Jarvis"; }
+    }
+  }
+  tickClock(); setInterval(tickClock, 20000);
+  poll(); setInterval(poll, 2500);
+  render();
+})();
+</script>
+</body>
+</html>

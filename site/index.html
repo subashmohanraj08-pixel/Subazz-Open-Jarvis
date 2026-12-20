@@ -68,6 +68,7 @@
   .ask span { padding: 6px 14px; border-radius: 8px; font-size: 14px; font-weight: 600; }
   .ask .ok { background: var(--leaf); color: #0a2415; }
   .ask .no { border: 1px solid var(--seam); color: var(--muted); }
+  .ask .row { opacity: .5; pointer-events: none; user-select: none; }
   .note { margin: 0; padding: 0 16px 14px; font-size: 12.5px; color: var(--muted); }
 
   /* sections */
@@ -141,7 +142,7 @@
 
       <div>
         <div class="term" role="img" aria-label="Example conversation: the user asks Jarvis to open Chrome and set a timer, then Jarvis asks for approval before deleting files">
-          <header><div class="dots" aria-hidden="true"><i></i><i></i><i></i></div><span>Example session</span><span></span></header>
+          <header><div class="dots" aria-hidden="true"><i></i><i></i><i></i></div><span>Sample only · not interactive</span><span></span></header>
           <div class="chat" aria-hidden="true">
             <div class="msg me">open chrome</div>
             <div class="msg jv"><b>Jarvis</b> · Opening Chrome.</div>
@@ -149,11 +150,11 @@
             <div class="msg jv"><b>Jarvis</b> · Timer set for 10 minutes.</div>
             <div class="msg me">delete the old installers in Downloads</div>
             <div class="ask">
-              <p><b>Approval needed.</b> Delete 3 files from Downloads?</p>
-              <div class="row"><span class="ok">Approve</span><span class="no">Deny</span></div>
+              <p><b>Sample approval prompt.</b> Jarvis would ask: delete 3 files from Downloads?</p>
+              <div class="row" aria-hidden="true"><span class="ok">Approve</span><span class="no">Deny</span></div>
             </div>
           </div>
-          <p class="note">An illustration of the interface, not a live demo. Jarvis only runs on your own machine.</p>
+          <p class="note">This is a picture of the interface. Nothing here is clickable. Jarvis runs only on your own machine, so use Get started above to install it.</p>
         </div>
       </div>
     </div>

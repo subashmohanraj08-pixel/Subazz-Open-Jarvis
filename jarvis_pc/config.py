@@ -27,7 +27,32 @@ def home_dir() -> Path:
     base = os.environ.get("JARVIS_HOME")
     path = Path(base).expanduser() if base else Path.home() / ".jarvis"
     path.mkdir(parents=True, exist_ok=True)
+    try:
+        os.chmod(path, 0o700)  # settings, token and personal data: owner only
+    except OSError:
+        pass
     return path
+
+
+def write_private(path: Path, text: str) -> None:
+    """Write a file that only its owner can read (mode 600), replacing the old one in a single step."""
+    path = Path(path)
+    tmp = path.with_name(path.name + ".tmp")
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            f.write(text)
+        try:
+            os.chmod(tmp, 0o600)
+        except OSError:
+            pass
+        os.replace(tmp, path)
+    except BaseException:
+        try:
+            tmp.unlink()
+        except OSError:
+            pass
+        raise
 
 
 class Config(dict):
@@ -51,8 +76,8 @@ class Config(dict):
         return cfg
 
     def save(self) -> None:
-        path = home_dir() / "config.json"
-        path.write_text(json.dumps(dict(self), indent=2, ensure_ascii=False), encoding="utf-8")
+        # config.json may hold an API key, so it is written owner-only
+        write_private(home_dir() / "config.json", json.dumps(dict(self), indent=2, ensure_ascii=False))
 
 
 def get_token() -> str:
@@ -63,9 +88,5 @@ def get_token() -> str:
         if len(token) >= 16:
             return token
     token = secrets.token_urlsafe(24)
-    path.write_text(token, encoding="utf-8")
-    try:
-        os.chmod(path, 0o600)
-    except OSError:
-        pass
+    write_private(path, token)
     return token

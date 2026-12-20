@@ -19,11 +19,12 @@ python -m jarvis_pc chat       # chat in the terminal
 python -m jarvis_pc ask "volume 40"
 python -m jarvis_pc doctor     # checks your setup and tells you what is missing
 python -m jarvis_pc tools      # lists everything Jarvis can do
+python -m jarvis_pc pin        # set, change or remove the sign-in PIN
 ```
 
 ## What it can do
 
-Open and close apps, change volume and brightness, play/pause/skip media, lock the screen, take screenshots, read and write the clipboard, show notifications, shut down / restart / sleep (with a 30-second cancel window), list/find/read/write/move files, open websites and searches, read a web page, run a shell command, set timers and reminders, remember facts, keep notes, do maths, report CPU / memory / battery / disk.
+Know your name, routine, folders and contacts, read your public GitHub work, search exported WhatsApp chats. Open and close apps, change volume and brightness, play/pause/skip media, lock the screen, take screenshots, read and write the clipboard, show notifications, shut down / restart / sleep (with a 30-second cancel window), list/find/read/write/move files, open websites and searches, read a web page, run a shell command, set timers and reminders, remember facts, keep notes, do maths, report CPU / memory / battery / disk.
 
 ## Two modes
 
@@ -36,6 +37,46 @@ ollama pull llama3.2
 ```
 
 Restart Jarvis. It finds Ollama on its own, and then you can say things like "find my resume and open it" or "turn the sound down a bit and open YouTube". If the model stops responding, Jarvis falls back to direct commands. LM Studio, llama.cpp and other OpenAI-compatible servers also work: set `brain` and `openai_url` in the config.
+
+## Sign in with a PIN
+
+The web screen offers **Set PIN** on first run. Use 4 to 64 characters. Jarvis stores only a salted hash (`~/.jarvis/auth.json`, owner-only). Once a PIN exists, every request needs the PIN's session on top of the URL token. Five wrong tries lock sign-in for a minute, and each further lockout doubles (up to an hour). Sessions last 8 hours or until you press **Sign out**. Forgot it? Run `python -m jarvis_pc pin --remove` from your own account, or delete `~/.jarvis/auth.json`.
+
+## About you
+
+Jarvis keeps a profile in `~/.jarvis/profile.json`: name, language, GitHub username, daily routine, important folders and contacts. Say things like:
+
+```
+my name is Subash
+my github is subashmohanraj08-pixel
+add routine 07:00 gym
+save folder resume ~/Documents/Resume
+add contact Amma - mother
+show profile
+```
+
+Folders must be inside your allowed `file_roots`. Contacts hold a name and a short note, never passwords.
+
+## GitHub
+
+`github repos`, `readme of <repo>`, `commits of <repo>`. Read-only, public data, no token needed.
+
+## WhatsApp
+
+WhatsApp has no official way for other programs to read a personal account, so Jarvis works from chats you export yourself: in WhatsApp open the chat, then **Export chat** (without media), and save the file inside your allowed folders.
+
+```
+import whatsapp ~/Downloads/WhatsApp Chat with Amma.txt
+whatsapp chats
+search whatsapp for dinner in Amma
+latest whatsapp from Amma
+```
+
+Importing asks for your approval and copies the parsed messages to `~/.jarvis/whatsapp/` (owner-only, and off limits to the file tools).
+
+## Privacy rule
+
+Contacts and WhatsApp content are shown only when every model Jarvis might use runs on your computer: offline commands, Ollama, or an OpenAI-compatible server on `localhost`. If `openai_url` points to a remote server (and `brain` is `auto` or `openai`), Jarvis refuses to show or import them and says why. Results from these tools are also kept out of `~/.jarvis/audit.jsonl`.
 
 ## Safety: what Jarvis will and won't do
 

@@ -126,7 +126,8 @@ class Audit:
         rec.update({k: _clip(v) for k, v in fields.items()})
         line = json.dumps(rec, ensure_ascii=False)
         with self._lock:
-            with open(self.path, "a", encoding="utf-8") as f:
+            fd = os.open(self.path, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o600)   # owner-only log
+            with os.fdopen(fd, "a", encoding="utf-8") as f:
                 f.write(line + "\n")
 
     def tail(self, n: int = 20) -> List[dict]:

@@ -107,6 +107,20 @@ button:disabled { opacity: .45; cursor: not-allowed; }
 .go { background: var(--arc); border-color: var(--arc); color: #04212b; font-weight: 600; }
 .mic[aria-pressed="true"] { border-color: var(--amber); color: var(--amber); }
 
+/* ---------- sign-in ---------- */
+.lock { position: fixed; inset: 0; z-index: 10; display: grid; place-items: center; padding: 20px;
+        background: rgba(13, 24, 32, .96); }
+.lock[hidden] { display: none; }
+.lock form { width: min(360px, 100%); display: flex; flex-direction: column; gap: 10px; padding: 22px;
+             border: 1px solid var(--seam); border-radius: 10px; background: var(--deck); }
+.lock h2 { margin: 0; font-size: 22px; font-weight: 600; }
+.lock p { margin: 0; color: var(--muted); }
+.lock input { background: var(--ink); border: 1px solid var(--seam); border-radius: 8px; padding: 11px 13px; }
+.lock input:focus { border-color: var(--arc); outline: none; box-shadow: 0 0 0 2px rgba(95, 212, 244, .25); }
+.lock input[hidden] { display: none; }
+.lock .err { color: var(--coral); min-height: 1.5em; }
+.lock .row { display: flex; gap: 8px; }
+
 @media (max-width: 640px) {
   .top { grid-template-columns: auto 1fr; gap: 14px; }
   .reactor { width: 84px; height: 84px; }
@@ -180,10 +194,27 @@ button:disabled { opacity: .45; cursor: not-allowed; }
           </select>
         </label>
         <label><input type="checkbox" id="speak"> Speak replies</label>
+        <button type="button" id="pin-btn" hidden>Set PIN</button>
+        <button type="button" id="signout" hidden>Sign out</button>
         <span class="hint">Press / to type</span>
       </div>
     </div>
   </footer>
+</div>
+
+<div class="lock" id="lock" hidden role="dialog" aria-modal="true" aria-labelledby="lock-title">
+  <form id="lock-form" autocomplete="off">
+    <h2 id="lock-title">Sign in</h2>
+    <p id="lock-hint">Enter your PIN to unlock Jarvis.</p>
+    <input type="password" id="lock-cur" placeholder="Current PIN" aria-label="Current PIN" maxlength="64" hidden>
+    <input type="password" id="lock-pin" placeholder="PIN or password" aria-label="PIN or password" maxlength="64">
+    <input type="password" id="lock-pin2" placeholder="Repeat it" aria-label="Repeat PIN or password" maxlength="64" hidden>
+    <p class="err" id="lock-err" role="alert"></p>
+    <div class="row">
+      <button type="submit" class="go" id="lock-go">Unlock</button>
+      <button type="button" id="lock-cancel" hidden>Not now</button>
+    </div>
+  </form>
 </div>
 
 <script>
@@ -203,19 +234,27 @@ button:disabled { opacity: .45; cursor: not-allowed; }
     token = sessionStorage.getItem("jarvis-token") || "";
   } catch (e) {}
 
+  let session = "";
+  try { session = sessionStorage.getItem("jarvis-session") || ""; } catch (e) {}
+  function setSession(v) {
+    session = v || "";
+    try { session ? sessionStorage.setItem("jarvis-session", session) : sessionStorage.removeItem("jarvis-session"); } catch (e) {}
+  }
+
   async function api(path, body) {
-    const opt = { headers: { "X-Jarvis-Token": token } };
+    const opt = { headers: { "X-Jarvis-Token": token, "X-Jarvis-Session": session } };
     if (body !== undefined) {
       opt.method = "POST";
       opt.headers["Content-Type"] = "application/json";
       opt.body = JSON.stringify(body);
     }
     const r = await fetch(path, opt);
-    if (r.status === 401) throw new Error("auth");
     if (!r.ok) {
-      let msg = r.statusText;
-      try { msg = (await r.json()).error || msg; } catch (e) {}
-      throw new Error(msg);
+      let j = {};
+      try { j = await r.json(); } catch (e) {}
+      if (r.status === 401 && j.code === "auth") throw new Error("auth");
+      if (r.status === 401 && j.code === "locked") { setSession(""); throw new Error("locked"); }
+      throw new Error(j.error || r.statusText);
     }
     return r.json();
   }
@@ -351,8 +390,9 @@ button:disabled { opacity: .45; cursor: not-allowed; }
         if (!done) await sleep(350);
       }
     } catch (e) {
-      note(e.message === "auth" ? "Jarvis rejected this page. Open the address printed in the terminal window; it ends with ?t= and a code."
-                                : "Something went wrong: " + e.message, true);
+      if (e.message === "locked") showLock("login");
+      else note(e.message === "auth" ? "Jarvis rejected this page. Open the address printed in the terminal window; it ends with ?t= and a code."
+                                     : "Something went wrong: " + e.message, true);
     } finally {
       busy = false; currentJob = null; showPending(null); render(); scroll();
     }
@@ -363,6 +403,55 @@ button:disabled { opacity: .45; cursor: not-allowed; }
     els.input.value = ""; addUser(text);
     runJob(() => api("/api/chat", { text }), false);
   }
+
+  // ---------- sign-in ----------
+  let lockMode = null, pinSet = false;
+  const lock = { box: $("#lock"), cur: $("#lock-cur"), pin: $("#lock-pin"), pin2: $("#lock-pin2"),
+                 err: $("#lock-err"), title: $("#lock-title"), hint: $("#lock-hint"), go: $("#lock-go"), cancel: $("#lock-cancel") };
+  function showLock(mode) {
+    lockMode = mode;
+    const login = mode === "login", change = mode === "change";
+    lock.title.textContent = login ? "Sign in" : change ? "Change PIN" : "Create a PIN";
+    lock.hint.textContent = login ? "Enter your PIN to unlock Jarvis."
+      : "Use 4 to 64 characters. It is stored only as a hash on this computer.";
+    lock.go.textContent = login ? "Unlock" : "Save PIN";
+    lock.cur.hidden = !change; lock.pin2.hidden = login; lock.cancel.hidden = login;
+    lock.pin.placeholder = login ? "PIN or password" : "New PIN or password";
+    lock.cur.value = lock.pin.value = lock.pin2.value = ""; lock.err.textContent = "";
+    lock.box.hidden = false;
+    (change ? lock.cur : lock.pin).focus();
+  }
+  function hideLock() { lockMode = null; lock.box.hidden = true; lock.cur.value = lock.pin.value = lock.pin2.value = ""; }
+  async function refreshAuth() {
+    try {
+      const a = await api("/api/auth");
+      pinSet = a.pin_set;
+      $("#pin-btn").hidden = false; $("#pin-btn").textContent = pinSet ? "Change PIN" : "Set PIN";
+      $("#signout").hidden = !pinSet;
+      if (pinSet && !a.unlocked && lockMode !== "login") showLock("login");
+    } catch (e) {}
+  }
+  $("#lock-form").addEventListener("submit", async (e) => {
+    e.preventDefault();
+    lock.err.textContent = "";
+    try {
+      if (lockMode === "login") {
+        const r = await api("/api/login", { pin: lock.pin.value });
+        setSession(r.session);
+      } else {
+        if (lock.pin.value !== lock.pin2.value) { lock.err.textContent = "The two entries do not match."; return; }
+        const r = await api("/api/pin", { pin: lock.pin.value, current: lock.cur.value });
+        setSession(r.session);
+      }
+      hideLock(); refreshAuth(); poll();
+    } catch (err) { lock.err.textContent = err.message === "auth" ? "This page is not authorised. Use the address from the terminal." : err.message; }
+  });
+  lock.cancel.addEventListener("click", hideLock);
+  $("#pin-btn").addEventListener("click", () => showLock(pinSet ? "change" : "setup"));
+  $("#signout").addEventListener("click", async () => {
+    try { await api("/api/logout", {}); } catch (e) {}
+    setSession(""); showLock("login");
+  });
 
   // ---------- controls ----------
   $("#form").addEventListener("submit", (e) => { e.preventDefault(); send(els.input.value); });
@@ -428,14 +517,18 @@ button:disabled { opacity: .45; cursor: not-allowed; }
       authShown = false; paintStatus(s); render();
       for (const a of s.alerts || []) { note(a.text); speak(a.text); }
     } catch (e) {
-      if (e.message === "auth") {
+      if (e.message === "locked") {
+        authShown = true;
+        $("#status").textContent = "Locked. Sign in to continue.";
+        if (lockMode === null) showLock("login");
+      } else if (e.message === "auth") {
         authShown = true;
         $("#status").textContent = "Not signed in. Open the address from the terminal window.";
       } else { $("#status").textContent = "Lost connection to Jarvis"; }
     }
   }
   tickClock(); setInterval(tickClock, 20000);
-  poll(); setInterval(poll, 2500);
+  refreshAuth(); poll(); setInterval(poll, 2500);
   render();
 })();
 </script>

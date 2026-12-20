@@ -15,6 +15,8 @@ HELP = (
     "  battery | what time is it | search for python tutorials | youtube lofi music\n"
     "  list files in downloads | find file report | remember my wifi is HomeNet | note: buy milk\n"
     "  timer 10 minutes | remind me in 5 minutes to stretch | calculate 12*(3+4) | shutdown\n"
+    "  my name is Subash | my github is <username> | github repos | add routine 07:00 gym | show profile\n"
+    "  import whatsapp <exported file> | search whatsapp for dinner | latest whatsapp from Amma\n"
     "For free-form conversation, install Ollama (ollama.com), run `ollama pull llama3.2`, and restart me."
 )
 
@@ -226,9 +228,54 @@ def r_chat(t, ctx):
         return _say("Anytime.")
 
 
+def r_personal(t, ctx):
+    """Profile, GitHub and WhatsApp commands."""
+    m = re.match(r"^(?:search|find)\s+(?:in\s+)?whatsapp(?:\s+chats?)?\s+(?:for\s+)?(.+)$", t, re.I) or \
+        re.match(r"^whatsapp\s+(?:search|find)\s+(.+)$", t, re.I)
+    if m:
+        query, chat = m.group(1).strip(), ""
+        c = re.match(r"^(.+?)\s+in\s+(?:chat\s+)?(.+)$", query, re.I)
+        if c:
+            query, chat = c.group(1).strip(), c.group(2).strip()
+        return _d("whatsapp_search", query=query, chat=chat)
+    m = re.fullmatch(r"(?:latest|recent|last)\s+whatsapp(?:\s+messages)?(?:\s+(?:from|in|with)\s+(.+))?", t, re.I)
+    if m:
+        return _d("whatsapp_search", query="", chat=(m.group(1) or "").strip())
+    if re.fullmatch(r"(?:(?:list|show)\s+)?(?:my\s+)?whatsapp\s+chats", t, re.I):
+        return _d("whatsapp_chats")
+    m = re.match(r"^import\s+whatsapp(?:\s+chat)?\s+(?:from\s+)?(.+)$", t, re.I)
+    if m:
+        return _d("whatsapp_import", path=m.group(1).strip())
+    if re.fullmatch(r"(?:(?:show|list)\s+)?(?:my\s+)?(?:(?:latest|recent)\s+)?github\s+(?:repos|repositories|works?|projects)", t, re.I):
+        return _d("github_repos")
+    m = re.match(r"^(?:(?:show|read)\s+)?(?:the\s+)?readme\s+(?:of|for)\s+(\S+)$", t, re.I)
+    if m:
+        return _d("github_readme", repo=m.group(1))
+    m = re.match(r"^(?:github\s+)?(?:(?:latest|recent)\s+)?commits\s+(?:of|in|for)\s+(\S+)$", t, re.I)
+    if m:
+        return _d("github_commits", repo=m.group(1))
+    m = re.match(r"^my\s+github(?:\s+(?:username|name|id))?\s+(?:is|=)\s+(\S+)$", t, re.I)
+    if m:
+        return _d("set_profile", field="github", value=m.group(1))
+    m = re.match(r"^my\s+name\s+is\s+(.+)$", t, re.I)
+    if m:
+        return _d("set_profile", field="name", value=m.group(1))
+    m = re.match(r"^add\s+(?:to\s+)?(?:my\s+)?routine\s+(\d{1,2}[:.]\d{2}(?:\s?[ap]m)?)\s+(.+)$", t, re.I)
+    if m:
+        return _d("add_routine", time=m.group(1), what=m.group(2))
+    m = re.match(r"^(?:save|add)\s+folder\s+(\S+)\s+(?:as\s+|at\s+)?(.+)$", t, re.I)
+    if m:
+        return _d("add_folder", label=m.group(1), path=m.group(2))
+    m = re.match(r"^add\s+contact\s+(.+?)(?:\s*[:\-]\s*(.+))?$", t, re.I)
+    if m:
+        return _d("add_contact", name=m.group(1), note=m.group(2) or "")
+    if re.fullmatch(r"(?:show\s+|what(?:'s| is)\s+)?(?:my\s+)?(?:profile|routine)", t, re.I):
+        return _d("profile_show")
+
+
 # Order matters: specific rules before the generic "open X" / "search X" ones.
 RULES: List[Rule] = [r_power, r_command, r_volume, r_brightness, r_media, r_screen, r_clipboard, r_timer,
-                     r_calc, r_memory, r_info, r_time, r_search, r_url, r_files, r_apps, r_chat]
+                     r_calc, r_personal, r_memory, r_info, r_time, r_search, r_url, r_files, r_apps, r_chat]
 
 
 class OfflineBrain(Brain):

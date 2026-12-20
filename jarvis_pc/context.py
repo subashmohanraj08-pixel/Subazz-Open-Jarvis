@@ -6,8 +6,21 @@ import threading
 from pathlib import Path
 from typing import Dict, List, Optional
 
+import ipaddress
+import urllib.parse
+
 from .config import Config, home_dir
 from .safety import Audit
+
+
+def _is_local_url(url: str) -> bool:
+    host = (urllib.parse.urlparse(str(url)).hostname or "").lower()
+    if host == "localhost":
+        return True
+    try:
+        return ipaddress.ip_address(host).is_loopback
+    except ValueError:
+        return False
 
 
 class Context:
@@ -17,6 +30,22 @@ class Context:
         self.audit = Audit(self.home / "audit.jsonl")
         self._events: List[Dict[str, str]] = []
         self._lock = threading.Lock()
+
+    def private_data_ok(self) -> bool:
+        """True only when every model Jarvis might talk to runs on this computer.
+
+        Contacts and WhatsApp messages are shown to the model, so they are withheld
+        whenever a remote server could be the brain.
+        """
+        mode = self.cfg.get("brain", "auto")
+        if mode == "offline":
+            return True
+        urls = []
+        if mode in ("auto", "ollama"):
+            urls.append(self.cfg.get("ollama_url", ""))
+        if mode in ("auto", "openai"):
+            urls.append(self.cfg.get("openai_url", ""))
+        return all(_is_local_url(u) for u in urls)
 
     def roots(self) -> List[Path]:
         raw = self.cfg.get("file_roots") or []

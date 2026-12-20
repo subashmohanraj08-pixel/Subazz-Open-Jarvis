@@ -104,6 +104,34 @@ def cmd_token(args) -> int:
     return 0
 
 
+def cmd_pin(args) -> int:
+    import getpass
+    from .auth import Auth, AuthError
+    auth = Auth(home_dir())
+    current = ""
+    if auth.is_set():
+        current = getpass.getpass("Current PIN: ")
+        ok, msg = auth.check(current)
+        if not ok:
+            print(msg)
+            return 1
+    if args.remove:
+        auth.remove_pin()
+        print("PIN removed. Jarvis no longer asks for one.")
+        return 0
+    new = getpass.getpass("New PIN or password (4 to 64 characters): ")
+    if new != getpass.getpass("Repeat it: "):
+        print("The two entries did not match.")
+        return 1
+    try:
+        auth.set_pin(new, current)
+    except AuthError as e:
+        print(e)
+        return 1
+    print("PIN saved. The web screen will ask for it.")
+    return 0
+
+
 def cmd_config(args) -> int:
     cfg = Config.load()
     print(f"File: {home_dir() / 'config.json'}")
@@ -139,6 +167,9 @@ def cmd_doctor(args) -> int:
         for exe, why in (("pactl", "volume"), ("playerctl", "media keys"), ("xclip", "clipboard"),
                          ("notify-send", "notifications"), ("scrot", "screenshots")):
             _row(True if shutil.which(exe) else None, exe, why)
+    from .auth import Auth
+    _row(True if Auth(home_dir()).is_set() else None, "Sign-in PIN",
+         "set" if Auth(home_dir()).is_set() else "not set: run  python -m jarvis_pc pin")
     sock = socket.socket()
     try:
         sock.bind(("127.0.0.1", int(cfg["port"])))
@@ -168,6 +199,9 @@ def main(argv=None) -> int:
     sub.add_parser("tools", help="list what Jarvis can do").set_defaults(fn=cmd_tools)
     sub.add_parser("config", help="show settings").set_defaults(fn=cmd_config)
     sub.add_parser("token", help="print the web UI token").set_defaults(fn=cmd_token)
+    pin = sub.add_parser("pin", help="set, change or remove the sign-in PIN")
+    pin.add_argument("--remove", action="store_true", help="remove the PIN")
+    pin.set_defaults(fn=cmd_pin)
     args = parser.parse_args(argv)
     return (args.fn if getattr(args, "fn", None) else cmd_chat)(args)
 

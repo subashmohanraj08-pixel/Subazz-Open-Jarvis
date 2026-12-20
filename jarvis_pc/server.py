@@ -4,7 +4,6 @@ from __future__ import annotations
 import hmac
 import json
 import threading
-import time
 import urllib.parse
 import uuid
 import webbrowser

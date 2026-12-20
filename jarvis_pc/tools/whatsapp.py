@@ -9,7 +9,7 @@ import re
 import threading
 import zipfile
 from pathlib import Path
-from typing import Dict, List, Optional
+from typing import Dict, List
 
 from .. import safety
 from ..config import write_private

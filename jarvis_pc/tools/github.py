@@ -23,8 +23,8 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
 def _get(path: str, raw: bool = False) -> Any:
     """GET from api.github.com only. Returns parsed JSON, or text when raw=True."""
     accept = "application/vnd.github.raw+json" if raw else "application/vnd.github+json"
-    req = urllib.request.Request(API + path, headers={"Accept": accept, "User-Agent": "Jarvis-PC",
-                                                       "X-GitHub-Api-Version": "2022-11-28"})
+    headers = {"Accept": accept, "User-Agent": "Jarvis-PC", "X-GitHub-Api-Version": "2022-11-28"}
+    req = urllib.request.Request(API + path, headers=headers)
     opener = urllib.request.build_opener(_NoRedirect)
     try:
         with opener.open(req, timeout=10) as resp:

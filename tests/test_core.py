@@ -6,7 +6,7 @@ from unittest import mock
 from jarvis_pc import platform_ops as P
 from jarvis_pc import safety, tools
 from jarvis_pc.brain import FallbackBrain, OfflineBrain, choose_brain, parse_decision
-from jarvis_pc.brain.base import BrainError, Decision
+from jarvis_pc.brain.base import BrainError
 
 from .common import Base
 

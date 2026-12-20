@@ -19,7 +19,12 @@ jobs:
         python-version: ["3.9", "3.10", "3.11", "3.12", "3.13"]
 
     steps:
-    - uses: actions/checkout@v4
+    - name: Checkout
+      # This repository uses the SHA-256 Git object format, which actions/checkout cannot fetch.
+      run: |
+        git clone --no-checkout --depth 1 "https://github.com/${{ github.repository }}" .
+        git fetch --depth 1 origin "${{ github.event.pull_request.head.sha || github.sha }}"
+        git checkout --quiet FETCH_HEAD
     - name: Set up Python ${{ matrix.python-version }}
       uses: actions/setup-python@v5
       with:

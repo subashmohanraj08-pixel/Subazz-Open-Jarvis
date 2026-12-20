@@ -10,7 +10,7 @@ from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional
 
 from .. import tools
-from ..tools import memory
+from ..tools import memory, profile
 
 
 class BrainError(Exception):
@@ -45,15 +45,19 @@ Rules:
 TOOLS:
 <<TOOLS>>
 THINGS YOU REMEMBER ABOUT THE USER:
-<<FACTS>>"""
+<<FACTS>>
+USER PROFILE (saved by the user; use it to personalise answers):
+<<PROFILE>>"""
 
 
 def system_prompt(ctx) -> str:
-    name = re.sub(r"[^\w .-]", "", str(ctx.cfg.get("name", "Boss")))[:30] or "Boss"
+    prof = profile.load(ctx)
+    name = re.sub(r"[^\w .-]", "", str(prof.get("name") or ctx.cfg.get("name", "Boss")))[:30] or "Boss"
     return (_SYSTEM.replace("<<OS>>", platform.system() or "desktop")
             .replace("<<NAME>>", name)
             .replace("<<TOOLS>>", tools.catalog())
-            .replace("<<FACTS>>", memory.facts(ctx)))
+            .replace("<<FACTS>>", memory.facts(ctx))
+            .replace("<<PROFILE>>", profile.summary(ctx)))
 
 
 def build_messages(ctx, history: List[dict]) -> List[dict]:

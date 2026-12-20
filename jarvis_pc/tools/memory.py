@@ -5,6 +5,7 @@ import json
 import threading
 import time
 
+from ..config import write_private
 from . import tool
 
 _lock = threading.Lock()
@@ -19,7 +20,7 @@ def _load(ctx, name, default):
 
 
 def _save(ctx, name, data):
-    (ctx.home / name).write_text(json.dumps(data, indent=2, ensure_ascii=False), encoding="utf-8")
+    write_private(ctx.home / name, json.dumps(data, indent=2, ensure_ascii=False))
 
 
 def facts(ctx, limit: int = 20) -> str:

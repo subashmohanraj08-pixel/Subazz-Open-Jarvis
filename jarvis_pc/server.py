@@ -16,6 +16,7 @@ from typing import Any, Dict, Optional
 from . import platform_ops as P
 from . import tools
 from .agent import Agent
+from .auth import Auth, AuthError
 from .config import get_token
 from .context import Context
 
@@ -55,6 +56,7 @@ class JarvisServer(ThreadingHTTPServer):
     def __init__(self, addr, ctx: Context, agent: Agent, token: str):
         super().__init__(addr, Handler)
         self.ctx, self.agent, self.token = ctx, agent, token
+        self.auth = Auth(ctx.home)
         self.jobs: "OrderedDict[str, Job]" = OrderedDict()
         self.busy = threading.Lock()
 
@@ -110,6 +112,15 @@ class Handler(BaseHTTPRequestHandler):
     def _auth_ok(self) -> bool:
         return hmac.compare_digest(self.headers.get("X-Jarvis-Token", ""), self.server.token)
 
+    def _session(self) -> str:
+        return self.headers.get("X-Jarvis-Session", "")
+
+    def _need_token(self):
+        return self._json(401, {"error": "missing or wrong token", "code": "auth"})
+
+    def _need_session(self):
+        return self._json(401, {"error": "locked", "code": "locked"})
+
     def _body(self) -> Optional[dict]:
         try:
             length = int(self.headers.get("Content-Length") or 0)
@@ -139,8 +150,12 @@ class Handler(BaseHTTPRequestHandler):
         if not path.startswith("/api/"):
             return self._json(404, {"error": "not found"})
         if not self._auth_ok():
-            return self._json(401, {"error": "missing or wrong token"})
+            return self._need_token()
         srv = self.server
+        if path == "/api/auth":
+            return self._json(200, {"pin_set": srv.auth.is_set(), "unlocked": srv.auth.session_ok(self._session())})
+        if not srv.auth.session_ok(self._session()):
+            return self._need_session()
         if path == "/api/status":
             info = P.system_info(cpu_interval=None)
             return self._json(200, {
@@ -171,11 +186,30 @@ class Handler(BaseHTTPRequestHandler):
         if not self._host_ok():
             return self._json(403, {"error": "unexpected host name"})
         if not self._auth_ok():
-            return self._json(401, {"error": "missing or wrong token"})
+            return self._need_token()
         body = self._body()
         if body is None:
             return self._json(400, {"error": "invalid or oversized JSON body"})
         srv = self.server
+
+        # sign-in routes need only the token; everything below them needs a signed-in session too
+        if path == "/api/login":
+            sid, msg = srv.auth.login(str(body.get("pin", "")))
+            if sid is None:
+                return self._json(429 if srv.auth.locked_out() else 401, {"error": msg, "code": "bad_pin"})
+            return self._json(200, {"session": sid})
+        if not srv.auth.session_ok(self._session()):
+            return self._need_session()
+        if path == "/api/pin":
+            try:
+                sid = srv.auth.set_pin(str(body.get("pin", "")), str(body.get("current", "")))
+            except AuthError as e:
+                return self._json(400, {"error": str(e), "code": "bad_pin"})
+            srv.ctx.audit.log("pin", text="PIN created or changed")
+            return self._json(200, {"session": sid})
+        if path == "/api/logout":
+            srv.auth.logout(self._session())
+            return self._json(200, {"ok": True})
 
         if path == "/api/chat":
             text = str(body.get("text", "")).strip()[:2000]

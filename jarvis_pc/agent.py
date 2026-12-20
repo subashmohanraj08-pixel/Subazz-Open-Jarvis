@@ -12,6 +12,8 @@ Confirm = Callable[[str, Dict[str, Any], str], bool]   # (tool, args, reason) ->
 Emit = Callable[[Dict[str, Any]], None]
 
 MAX_HISTORY = 24
+# Results of these tools are personal: the audit log records that they ran, not what they returned.
+PRIVATE_RESULTS = {"whatsapp_search", "whatsapp_chats", "profile_show"}
 
 
 class Agent:
@@ -27,9 +29,11 @@ class Agent:
         self.history.append({"role": "user", "content": text})
         self._trim()
         last_result = ""
+        private = False   # did this request touch personal data? then the reply is not logged either
         for _ in range(int(self.ctx.cfg.get("max_steps", 5))):
             decision = self.brain.decide(self.ctx, self.history)
             if decision.tool:
+                private = private or decision.tool in PRIVATE_RESULTS
                 self.history.append({"role": "assistant",
                                      "content": json.dumps({"tool": decision.tool, "args": decision.args})})
                 last_result = self.run_tool(decision.tool, decision.args, confirm, emit)
@@ -37,10 +41,10 @@ class Agent:
                 continue
             reply = (decision.say or "").strip() or "Done."
             self.history.append({"role": "assistant", "content": json.dumps({"say": reply})})
-            self.ctx.audit.log("reply", text=reply)
+            self.ctx.audit.log("reply", text="(hidden: private data)" if private else reply)
             return reply
         reply = "I stopped after several steps. Last result: " + last_result
-        self.ctx.audit.log("reply", text=reply)
+        self.ctx.audit.log("reply", text="(hidden: private data)" if private else reply)
         return reply
 
     def run_tool(self, name: str, args: Dict[str, Any], confirm: Optional[Confirm] = None,
@@ -68,7 +72,8 @@ class Agent:
                 return "DENIED: the user declined this action."
         emit({"kind": "tool", "name": name, "args": args})
         result = tools.execute(self.ctx, name, args)
-        self.ctx.audit.log("tool", tool=name, args=args, result=result)
+        self.ctx.audit.log("tool", tool=name, args=args,
+                           result="(hidden: private data)" if name in PRIVATE_RESULTS else result)
         emit({"kind": "result", "name": name, "text": result})
         return result
 

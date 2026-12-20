@@ -36,7 +36,7 @@ def tool(name: str, description: str, params: Optional[Dict[str, str]] = None,
 def load_all() -> Dict[str, Tool]:
     global _loaded
     if not _loaded:
-        from . import files, memory, misc, shell, system, timers, web  # noqa: F401
+        from . import files, github, memory, misc, profile, shell, system, timers, web, whatsapp  # noqa: F401
         _loaded = True
     return REGISTRY
 

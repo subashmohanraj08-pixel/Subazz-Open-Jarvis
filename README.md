@@ -22,6 +22,7 @@ Meet Jarvis-PC 🚀, a personal AI assistant that lives on your own computer and
 - 🧠 Remember things about you: routine, important folders, contacts
 - 🐙 Look up your GitHub repos, READMEs and commits
 - 💬 Search your WhatsApp chats from an exported file
+- 🎙️ Say "Hey Jarvis" and a command (Chrome or Edge, while the tab is open)
 - 📸 Take screenshots, lock the screen, use the clipboard
 - 📊 Watch live CPU, memory and battery on a glowing arc-reactor dashboard
 
@@ -45,9 +46,10 @@ Jarvis understands English, தமிழ் and Tanglish. It works instantly wit
 2. Download or clone the project
 3. Double-click `start-jarvis.bat` (Windows) or run `./start-jarvis.sh` (Mac/Linux)
 4. Your browser opens Jarvis. Say hello 👋
+5. Want it to understand plain sentences? Run `python -m jarvis_pc brain` and follow the steps. Windows blocked the `.bat`? See `docs/USAGE.md` (Voice section)
 
 ## 💡 𝗕𝘂𝗶𝗹𝘁 𝗳𝗼𝗿 𝘁𝗶𝗻𝗸𝗲𝗿𝗲𝗿𝘀
 
-Add your own abilities in a few lines of Python. It uses only the standard library, comes with 98 automated tests, and the code is small enough to read in an afternoon. Works on Windows, macOS and Linux.
+Add your own abilities in a few lines of Python. It uses only the standard library, comes with 115 automated tests, and the code is small enough to read in an afternoon. Works on Windows, macOS and Linux.
 
 **Your computer, finally listening.** 🎙️

@@ -132,6 +132,73 @@ def cmd_pin(args) -> int:
     return 0
 
 
+BRAIN_MODES = ("auto", "ollama", "openai", "offline")
+
+
+def apply_brain_settings(cfg, use=None, model=None, url=None, key=None):
+    """Change the brain settings in cfg. Returns (what changed in words, an error message or "")."""
+    changed = []
+    mode = use or cfg.get("brain", "auto")
+    if (model or url or key) and mode not in ("ollama", "openai"):
+        return [], "Say which brain the model belongs to: add  --use ollama  or  --use openai."
+    if key and mode != "openai":
+        return [], "An API key only applies to --use openai."
+    if use and use != cfg.get("brain"):
+        cfg["brain"] = use
+        changed.append(f"brain = {use}")
+    prefix = "ollama" if mode == "ollama" else "openai"
+    if model:
+        cfg[f"{prefix}_model"] = model
+        changed.append(f"{prefix}_model = {model}")
+    if url:
+        cfg[f"{prefix}_url"] = url.rstrip("/")
+        changed.append(f"{prefix}_url = {url.rstrip('/')}")
+    if key:
+        cfg["openai_key"] = key
+        changed.append("openai_key = (saved, hidden)")
+    return changed, ""
+
+
+def cmd_brain(args) -> int:
+    """Show which AI brain Jarvis uses, or switch it."""
+    import getpass
+    from .context import _is_local_url
+    cfg = Config.load()
+    key = getpass.getpass("API key (typing is hidden, leave empty to keep the saved one): ") if args.ask_key else None
+    changed, error = apply_brain_settings(cfg, args.use, args.model, args.url, key or None)
+    if error:
+        print(error)
+        return 1
+    if changed:
+        cfg.save()
+        print("Saved: " + ", ".join(changed))
+        print("Restart Jarvis (close its window and start it again) for this to take effect.\n")
+    brain = choose_brain(cfg)
+    print(f"Brain setting:  {cfg['brain']}")
+    print(f"Jarvis will use: {brain.label}")
+    try:
+        names = OllamaBrain.models(cfg["ollama_url"])
+    except Exception:
+        names = None
+    if names is None:
+        print("Ollama:          not running")
+    else:
+        print("Ollama:          " + (", ".join(names) if names else "running, but no model downloaded yet"))
+    if "Offline" in brain.label:
+        print("\nTo talk to Jarvis in plain words, give it a brain. The free way, on your own computer:")
+        print("  1. Install Ollama from https://ollama.com and start it.")
+        print("  2. Download a model.")
+        print("       Small and light:                 ollama pull llama3.2:1b")
+        print("       Better, but needs more memory:   ollama pull llama3.2")
+        print("  3. Tell Jarvis:       python -m jarvis_pc brain --use ollama --model llama3.2:1b")
+        print("  4. Restart Jarvis.")
+        print("Or use an online service:  python -m jarvis_pc brain --use openai --url https://api.openai.com/v1 "
+              "--model <model name> --ask-key")
+    elif cfg["brain"] == "openai" and not _is_local_url(cfg["openai_url"]):
+        print("\nThis brain is online, so contacts and WhatsApp chats stay hidden from it by design.")
+    return 0
+
+
 def cmd_config(args) -> int:
     cfg = Config.load()
     print(f"File: {home_dir() / 'config.json'}")
@@ -197,6 +264,12 @@ def main(argv=None) -> int:
     gui.set_defaults(fn=cmd_gui)
     sub.add_parser("doctor", help="check your setup").set_defaults(fn=cmd_doctor)
     sub.add_parser("tools", help="list what Jarvis can do").set_defaults(fn=cmd_tools)
+    brain = sub.add_parser("brain", help="show or change the AI brain (free local Ollama, or an online service)")
+    brain.add_argument("--use", choices=BRAIN_MODES, help="which brain to use")
+    brain.add_argument("--model", help="model name, for example llama3.2:1b")
+    brain.add_argument("--url", help="server address, if it is not the default")
+    brain.add_argument("--ask-key", action="store_true", help="enter an API key (hidden); only for --use openai")
+    brain.set_defaults(fn=cmd_brain)
     sub.add_parser("config", help="show settings").set_defaults(fn=cmd_config)
     sub.add_parser("token", help="print the web UI token").set_defaults(fn=cmd_token)
     pin = sub.add_parser("pin", help="set, change or remove the sign-in PIN")

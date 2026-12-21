@@ -33,10 +33,18 @@ Know your name, routine, folders and contacts, read your public GitHub work, sea
 **With a local AI model (free-form requests).** Install [Ollama](https://ollama.com), then run:
 
 ```
-ollama pull llama3.2
+ollama pull llama3.2:1b
 ```
 
-Restart Jarvis. It finds Ollama on its own, and then you can say things like "find my resume and open it" or "turn the sound down a bit and open YouTube". If the model stops responding, Jarvis falls back to direct commands. LM Studio, llama.cpp and other OpenAI-compatible servers also work: set `brain` and `openai_url` in the config.
+`llama3.2:1b` is small and light. `llama3.2` is smarter but needs more free memory, so pick the small one on a busy laptop. Then run:
+
+```
+python -m jarvis_pc brain --use ollama --model llama3.2:1b
+```
+
+Restart Jarvis. The top of the web screen now shows the model name instead of "Offline commands", and you can say things like "find my resume and open it" or "turn the sound down a bit and open YouTube". If the model stops responding, Jarvis falls back to direct commands. `python -m jarvis_pc brain` on its own shows what Jarvis will use and what is missing.
+
+**An online model instead.** Run `python -m jarvis_pc brain --use openai --url <server address> --model <model name> --ask-key`. The key is typed hidden and saved only in `~/.jarvis/config.json` (owner-only). Your requests then go to that service, so contacts and WhatsApp stay hidden from it (see the privacy rule below). LM Studio, llama.cpp and other OpenAI-compatible servers on your own computer work the same way, with no key.
 
 ## Sign in with a PIN
 
@@ -106,6 +114,16 @@ Run `python -m jarvis_pc config` to see the file location (`~/.jarvis/config.jso
 ## Voice
 
 Press **Mic** in the web screen and speak. This uses your browser's built-in speech recognition, so it works in Chrome and Edge, and Chrome sends the audio to Google for recognition. Turn on **Speak replies** to have Jarvis answer aloud. Typing works everywhere.
+
+**Hey Jarvis.** Tick **Hey Jarvis** under the message box and allow the microphone. Then say "Hey Jarvis, open Chrome" in one go, or say "Hey Jarvis", wait for the beep, and give the command. It keeps listening and the setting is remembered. Things to know:
+
+- It works only while the Jarvis tab is open in Chrome or Edge. It cannot listen when the browser is closed.
+- Chrome and Edge send the audio they hear to their speech service, because that is how browser recognition works. Leave the box unticked if you do not want that.
+- Only phrases that start with "Hey Jarvis" (or just "Jarvis") are acted on. Everything else is ignored.
+- Risky actions still show the Allow / Deny card and wait for you. Voice cannot approve them.
+- The **Mic** button pauses Hey Jarvis while you use it, then it resumes.
+
+**Windows blocks `start-jarvis.bat`?** Downloaded scripts can be stopped by SmartScreen or Smart App Control. Open the folder, type `cmd` in the address bar, press Enter, and run `py -3 -m jarvis_pc gui`. Do not switch Smart App Control off.
 
 ## Add your own ability
 

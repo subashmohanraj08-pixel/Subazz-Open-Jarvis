@@ -194,6 +194,7 @@ button:disabled { opacity: .45; cursor: not-allowed; }
           </select>
         </label>
         <label><input type="checkbox" id="speak"> Speak replies</label>
+        <label title="Listens for 'Hey Jarvis' while this tab is open. Chrome and Edge send the audio to their speech service."><input type="checkbox" id="wake"> Hey Jarvis</label>
         <button type="button" id="pin-btn" hidden>Set PIN</button>
         <button type="button" id="signout" hidden>Sign out</button>
         <span class="hint">Press / to type</span>
@@ -260,12 +261,15 @@ button:disabled { opacity: .45; cursor: not-allowed; }
   }
 
   // ---------- state ----------
-  const els = { log: $("#log"), input: $("#input"), send: $("#send"), mic: $("#mic"), lang: $("#lang"), speak: $("#speak") };
+  const els = { log: $("#log"), input: $("#input"), send: $("#send"), mic: $("#mic"), lang: $("#lang"), speak: $("#speak"), wake: $("#wake") };
   let busy = false, listening = false, waiting = false, authShown = false;
+  // "Hey Jarvis" listening: on = ticked, rec = the browser recogniser, armedUntil = time until which the next phrase is a command
+  const wake = { on: false, rec: null, paused: false, armedUntil: 0, timer: null, fails: 0 };
   const STATUS = { idle: "Ready", think: "Working on it", listen: "Listening", wait: "Waiting for your approval" };
 
   function render() {
-    const mode = waiting ? "wait" : busy ? "think" : listening ? "listen" : "idle";
+    const heardWake = wake.armedUntil > Date.now();
+    const mode = waiting ? "wait" : busy ? "think" : listening || heardWake ? "listen" : "idle";
     document.body.dataset.mode = mode;
     if (!authShown) $("#status").textContent = STATUS[mode];
     els.send.disabled = busy;
@@ -485,6 +489,7 @@ button:disabled { opacity: .45; cursor: not-allowed; }
   els.mic.addEventListener("click", () => {
     if (!SR || busy) return;
     if (rec) { rec.stop(); return; }
+    wakePause();  // the browser can run only one recogniser at a time
     rec = new SR(); rec.lang = els.lang.value; rec.interimResults = true;
     let heard = "";
     rec.onresult = (e) => {
@@ -492,12 +497,97 @@ button:disabled { opacity: .45; cursor: not-allowed; }
       els.input.value = t; heard = e.results[e.results.length - 1].isFinal ? t : "";
     };
     rec.onerror = (e) => note(e.error === "not-allowed" ? "Microphone access is blocked. Allow it from the address bar and try again." : "Voice input stopped: " + e.error, true);
-    rec.onend = () => { rec = null; listening = false; els.mic.setAttribute("aria-pressed", "false"); render(); if (heard) send(heard); };
+    rec.onend = () => { rec = null; listening = false; els.mic.setAttribute("aria-pressed", "false"); render(); wakeResume(); if (heard) send(heard); };
     listening = true; els.mic.setAttribute("aria-pressed", "true"); render();
-    try { rec.start(); } catch (e) { rec = null; listening = false; render(); }
+    try { rec.start(); } catch (e) { rec = null; listening = false; render(); wakeResume(); }
   });
 
-  els.lang.addEventListener("change", () => { els.lang.dataset.set = "1"; store.set("jarvis-lang", els.lang.value); });
+  // ---------- "Hey Jarvis" ----------
+  // Says "Hey Jarvis open chrome" in one go, or "Hey Jarvis" and then the command a moment later.
+  // It only works while this tab is open. Risky actions still wait for your Allow, so a stray sound cannot delete anything.
+  const WAKE_RE = /^[\s,.!?]*(?:(?:hey|hi|hai|hello|ok|okay|ae|ey|yo)[\s,.!?]+)?(?:(?:jarvis|jarvish|jarwis)(?![a-z])|ஜார்விஸ்|ஜார்விஷ்|ஜார்வீஸ்)[\s,.!?:;-]*/i;
+  function parseWake(text) {
+    const s = String(text || "");
+    const m = WAKE_RE.exec(s);
+    return m ? { woke: true, command: s.slice(m[0].length).trim() } : { woke: false, command: "" };
+  }
+  function beep() {
+    try {
+      const ctx = new (window.AudioContext || window.webkitAudioContext)();
+      const o = ctx.createOscillator(), g = ctx.createGain();
+      o.frequency.value = 880; g.gain.value = 0.05; o.connect(g); g.connect(ctx.destination);
+      o.start(); o.stop(ctx.currentTime + 0.12); o.onended = () => ctx.close();
+    } catch (e) {}
+  }
+  function wakeGive(command) {
+    command = (command || "").trim();
+    if (!command) return;
+    if (busy) { note("Still working on the last request. Say it again in a moment."); return; }
+    send(command);
+  }
+  function wakeHeard(text) {
+    if ("speechSynthesis" in window && speechSynthesis.speaking) return;  // never react to Jarvis's own voice
+    const p = parseWake(text);
+    if (wake.armedUntil > Date.now()) {  // "Hey Jarvis" was already said; this phrase is the command
+      wake.armedUntil = 0; render();
+      return wakeGive(p.woke ? p.command : text);
+    }
+    if (!p.woke) return;
+    if (p.command) return wakeGive(p.command);
+    wake.armedUntil = Date.now() + 8000; beep(); render();
+    note("Yes? I'm listening.");
+    setTimeout(render, 8100);
+  }
+  function wakeStart() {
+    if (!SR || !wake.on || wake.paused || wake.rec) return;
+    const r = new SR();
+    r.lang = els.lang.value; r.continuous = true; r.interimResults = false;
+    r.onresult = (e) => {
+      for (let i = e.resultIndex; i < e.results.length; i++) {
+        if (e.results[i].isFinal) { wake.fails = 0; wakeHeard(e.results[i][0].transcript); }
+      }
+    };
+    r.onerror = (e) => {
+      if (e.error === "not-allowed" || e.error === "service-not-allowed") {
+        wakeOff("Microphone access is blocked. Allow it from the address bar, then tick Hey Jarvis again.");
+      } else if (e.error === "network") {
+        if (++wake.fails >= 5) wakeOff("Hey Jarvis stopped: the browser's speech service is not reachable.");
+      }  // "no-speech" and "aborted" are normal; onend starts listening again
+    };
+    r.onend = () => {
+      wake.rec = null;
+      if (wake.on && !wake.paused) wake.timer = setTimeout(wakeStart, wake.fails ? 3000 : 300);
+    };
+    wake.rec = r;
+    try { r.start(); } catch (e) {
+      wake.rec = null;
+      if (++wake.fails >= 5) wakeOff("Hey Jarvis could not start listening.");
+      else wake.timer = setTimeout(wakeStart, 1000);
+    }
+  }
+  function wakePause() { wake.paused = true; clearTimeout(wake.timer); if (wake.rec) { try { wake.rec.abort(); } catch (e) {} } }
+  function wakeResume() { wake.paused = false; wakeStart(); }
+  function wakeOff(message) {
+    wake.on = false; wake.armedUntil = 0; clearTimeout(wake.timer);
+    els.wake.checked = false; store.set("jarvis-wake", "0");
+    if (wake.rec) { try { wake.rec.abort(); } catch (e) {} wake.rec = null; }
+    if (message) note(message, true);
+    render();
+  }
+  if (!SR) { els.wake.disabled = true; els.wake.title = "Hey Jarvis needs Chrome or Edge"; }
+  els.wake.addEventListener("change", () => {
+    if (!els.wake.checked) { wakeOff(); return; }
+    wake.on = true; wake.fails = 0; store.set("jarvis-wake", "1");
+    wakeStart();
+    note('Listening for "Hey Jarvis". Keep this tab open.');
+  });
+  // started on the next tick so the saved voice language below is applied first
+  if (SR && store.get("jarvis-wake") === "1") { els.wake.checked = true; wake.on = true; setTimeout(wakeStart, 0); }
+
+  els.lang.addEventListener("change", () => {
+    els.lang.dataset.set = "1"; store.set("jarvis-lang", els.lang.value);
+    if (wake.on && wake.rec) { try { wake.rec.abort(); } catch (e) {} }  // onend restarts it in the new language
+  });
   els.speak.addEventListener("change", () => store.set("jarvis-speak", els.speak.checked ? "1" : "0"));
   if (store.get("jarvis-lang")) { els.lang.value = store.get("jarvis-lang"); els.lang.dataset.set = "1"; }
   els.speak.checked = store.get("jarvis-speak") === "1";

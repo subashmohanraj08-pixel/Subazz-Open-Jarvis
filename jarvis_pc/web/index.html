@@ -264,7 +264,7 @@ button:disabled { opacity: .45; cursor: not-allowed; }
   const els = { log: $("#log"), input: $("#input"), send: $("#send"), mic: $("#mic"), lang: $("#lang"), speak: $("#speak"), wake: $("#wake") };
   let busy = false, listening = false, waiting = false, authShown = false;
   // "Hey Jarvis" listening: on = ticked, rec = the browser recogniser, armedUntil = time until which the next phrase is a command
-  const wake = { on: false, rec: null, paused: false, armedUntil: 0, timer: null, fails: 0 };
+  const wake = { on: false, rec: null, paused: false, armedUntil: 0, timer: null, fails: 0, bg: false };
   const STATUS = { idle: "Ready", think: "Working on it", listen: "Listening", wait: "Waiting for your approval" };
 
   function render() {
@@ -291,6 +291,21 @@ button:disabled { opacity: .45; cursor: not-allowed; }
     gauge("#g-bat", s.battery, "#v-bat", s.battery == null ? "none" : s.battery + "%" + (s.plugged ? " charging" : ""));
     $("#brain").textContent = s.brain;
     if (!els.lang.dataset.set && s.voice_lang) { els.lang.value = s.voice_lang; }
+    wakeBackground(!!s.voice_background);
+  }
+  // The background assistant (python -m jarvis_pc listen) already hears "Hey Jarvis", so this tab stands down.
+  function wakeBackground(on) {
+    if (on === wake.bg) return;
+    wake.bg = on;
+    if (on) {
+      wakePause(); els.wake.disabled = true;
+      els.wake.title = "The background Jarvis is already listening, even with this tab closed.";
+      note("Background Jarvis is listening, so Hey Jarvis in this tab is paused.");
+    } else {
+      els.wake.disabled = !SR;
+      els.wake.title = "Listens for 'Hey Jarvis' while this tab is open. Chrome and Edge send the audio to their speech service.";
+      if (wake.on) wakeResume();
+    }
   }
   function tickClock() {
     $("#clock").textContent = new Date().toLocaleString([], { weekday: "short", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
@@ -539,7 +554,7 @@ button:disabled { opacity: .45; cursor: not-allowed; }
     setTimeout(render, 8100);
   }
   function wakeStart() {
-    if (!SR || !wake.on || wake.paused || wake.rec) return;
+    if (!SR || !wake.on || wake.paused || wake.rec || wake.bg) return;
     const r = new SR();
     r.lang = els.lang.value; r.continuous = true; r.interimResults = false;
     r.onresult = (e) => {

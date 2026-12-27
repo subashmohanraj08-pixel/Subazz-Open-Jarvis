@@ -109,6 +109,8 @@ Run `python -m jarvis_pc config` to see the file location (`~/.jarvis/config.jso
 | `confirm_level` | `risky` (default) or `all` to approve every action that changes something |
 | `file_roots` | Folders Jarvis may touch. Empty means your home folder. |
 | `voice_lang` | `en-IN`, `ta-IN` or `en-US` for the mic and spoken replies |
+| `reply_style` | `tanglish` (default) or `english`, for the background voice assistant |
+| `voice_tts` / `voice_stt` | How the background assistant speaks (`auto`, `elevenlabs`, `system`) and listens (`offline`, `auto`, `online`) |
 | `port` | Web screen port, default 8765 |
 
 ## Voice
@@ -122,6 +124,33 @@ Press **Mic** in the web screen and speak. This uses your browser's built-in spe
 - Only phrases that start with "Hey Jarvis" (or just "Jarvis") are acted on. Everything else is ignored.
 - Risky actions still show the Allow / Deny card and wait for you. Voice cannot approve them.
 - The **Mic** button pauses Hey Jarvis while you use it, then it resumes.
+
+### Background assistant (works with the tab closed)
+
+`python -m jarvis_pc listen` runs Jarvis as a voice assistant with no browser at all, like "Hey Siri". It listens on your microphone, wakes on "Hey Jarvis", runs the request and answers out loud, in Tanglish by default ("Chrome open pannitten, Boss.").
+
+Set it up once on Windows (use `py -3` in place of `python`):
+
+1. `py -3 -m pip install -r requirements-voice.txt` (installs `vosk` and `sounddevice`)
+2. `py -3 -m jarvis_pc voice --get-model` (downloads a 36 MB offline speech model from alphacephei.com)
+3. `py -3 -m jarvis_pc voice --ask-key` (type your ElevenLabs API key; it is hidden and saved only in `~/.jarvis/config.json`)
+4. `py -3 -m jarvis_pc voice --test` (Jarvis speaks a test line and tells you which voice worked)
+5. `py -3 -m jarvis_pc listen`, then say "Hey Jarvis, battery enna"
+6. To start it whenever you sign in to Windows: `py -3 -m jarvis_pc voice --autostart on` (undo with `off`). Stop it any time with `voice --stop`.
+
+Windows may need Settings > Privacy & security > Microphone > "Let desktop apps access your microphone" switched on.
+
+How it works and what to know:
+
+- **Offline and online.** Hearing "Hey Jarvis" and the command is done on your PC with Vosk, so it works without internet. Speaking uses ElevenLabs when it can, and falls back to your PC's own voice with no internet, no key, or no credits. The direct commands work offline; free-form answers need a brain (`python -m jarvis_pc brain`).
+- **Better Tamil recognition (optional).** `voice --stt auto` sends the short clip after "Hey Jarvis" to ElevenLabs Scribe for a more accurate transcript. It is off by default; only speech that already started with "Hey Jarvis" is ever uploaded.
+- **Voices.** The main voice is *Mini* (`nUX4UWK0Tf1qh5zvFZWR`), a Hindi child-character voice from the ElevenLabs library. Library voices may need a paid plan through the API, and Mini has a Hindi accent in English or Tanglish. If ElevenLabs refuses it, Jarvis uses the fallback *Sarah* (`EXAVITQu4vr4xnSDxMaL`, a warm female voice that works on the free plan), then your PC's voice. Change them with `voice --voice <id>` and `voice --fallback-voice <id>`. `voice --test` shows what happened.
+- **Credits.** The free plan has about 10,000 credits a month, and the fast model uses half a credit per character. Jarvis stops using ElevenLabs after `eleven_monthly_chars` (default 3000) characters a month, shortens replies to `eleven_max_chars` (200), and keeps the last 60 spoken replies on disk so repeats are free. `voice --status` shows the count.
+- **Tanglish.** `voice --reply english` switches replies to English. Offline replies come from a built-in phrasebook; an AI brain is told to answer in Tanglish. If the pronunciation of Latin-letter Tamil sounds odd, try `voice --lang ta` (or `en`) and `voice --test` again.
+- **Safety by voice.** Nobody can click Allow by voice, so anything that needs approval (deleting, running commands, closing apps, power) is refused and Jarvis tells you to use the screen. Contacts, profile, WhatsApp, notes, remembered facts, folder listings and file contents are never read aloud. By voice Jarvis also will not save new facts or profile details, change the clipboard, open files, or start an app that is not on its known list; do those on the screen.
+- **Your mic.** Windows shows its microphone indicator while it runs. Audio is not saved. Other talk in the room is ignored and never sent anywhere. The log is `~/.jarvis/voice.log` (it holds status lines, not what you said).
+- When it is running, the "Hey Jarvis" box in the web screen is paused so the two do not fight over the microphone.
+- Not covered yet: start-with-sign-in on macOS and Linux (run `listen` yourself there).
 
 **Windows blocks `start-jarvis.bat`?** Downloaded scripts can be stopped by SmartScreen or Smart App Control. Open the folder, type `cmd` in the address bar, press Enter, and run `py -3 -m jarvis_pc gui`. Do not switch Smart App Control off.
 

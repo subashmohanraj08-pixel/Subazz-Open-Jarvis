@@ -18,6 +18,7 @@ from .agent import Agent
 from .auth import Auth, AuthError
 from .config import get_token
 from .context import Context
+from .voice import runtime
 
 WEB_DIR = Path(__file__).with_name("web")
 MAX_BODY = 64 * 1024
@@ -162,6 +163,7 @@ class Handler(BaseHTTPRequestHandler):
                 "cpu": info["cpu"], "ram": info["ram_percent"], "battery": info["battery"],
                 "plugged": info["plugged"], "busy": srv.busy.locked(), "alerts": srv.ctx.drain_events(),
                 "voice_lang": srv.ctx.cfg.get("voice_lang", "en-IN"),
+                "voice_background": bool(runtime.running()),
             })
         if path == "/api/tools":
             return self._json(200, [{"name": t.name, "description": t.description, "params": t.params, "risk": t.risk}

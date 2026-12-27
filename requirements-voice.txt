@@ -1,0 +1,4 @@
+# Only needed for the background voice assistant ("python -m jarvis_pc listen").
+# The rest of Jarvis needs nothing beyond Python itself.
+vosk>=0.3.45
+sounddevice>=0.4.6

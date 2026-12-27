@@ -4,6 +4,7 @@ from __future__ import annotations
 import json
 from typing import Any, Callable, Dict, List, Optional
 
+from . import platform_ops as P
 from . import tools
 from .brain import Brain
 from .safety import BLOCKED, CONFIRM
@@ -14,6 +15,21 @@ Emit = Callable[[Dict[str, Any]], None]
 MAX_HISTORY = 24
 # Results of these tools are personal: the audit log records that they ran, not what they returned.
 PRIVATE_RESULTS = {"whatsapp_search", "whatsapp_chats", "profile_show"}
+# The voice assistant speaks into a room where anyone may be listening, so these never run by voice.
+VOICE_BLOCKED = PRIVATE_RESULTS | {"whatsapp_import", "read_file", "recall", "list_notes", "list_dir", "find_files"}
+# A stray or hostile voice must not be able to plant text that later reaches the AI prompt, change the
+# clipboard or open arbitrary files. These need the Jarvis screen, where a person can click Allow.
+VOICE_NEEDS_SCREEN = {"remember", "forget", "set_profile", "add_routine", "add_folder", "add_contact",
+                      "clipboard_write", "open_path"}
+
+
+def _voice_gate(name: str, args: Dict[str, Any]) -> bool:
+    """True when this request is one that voice may not do on its own."""
+    if name in VOICE_NEEDS_SCREEN:
+        return True
+    if name == "open_app":       # only the named apps in the table, never an arbitrary program name
+        return str(args.get("name", "")).strip().lower() not in P._APPS[P._plat()]
+    return False
 
 
 class Agent:
@@ -57,13 +73,18 @@ class Agent:
             emit({"kind": "error", "text": msg})
             return msg
         args = args if isinstance(args, dict) else {}
+        if getattr(self.ctx, "voice_mode", False) and name in VOICE_BLOCKED:
+            msg = "BLOCKED: this is not done by voice, because the answer would be spoken aloud. Ask on the Jarvis screen."
+            self.ctx.audit.log("blocked", tool=name, args=args, reason="voice mode")
+            emit({"kind": "blocked", "name": name, "text": msg})
+            return msg
         risk, reason = tools.assess(self.ctx, name, args)
         if risk == BLOCKED:
             msg = f"BLOCKED: {reason}"
             self.ctx.audit.log("blocked", tool=name, args=args, reason=reason)
             emit({"kind": "blocked", "name": name, "text": msg})
             return msg
-        needs_ok = risk == CONFIRM or (self.ctx.cfg.get("confirm_level") == "all" and not registry[name].readonly)
+        needs_ok = risk == CONFIRM or (getattr(self.ctx, "voice_mode", False) and _voice_gate(name, args)) or (self.ctx.cfg.get("confirm_level") == "all" and not registry[name].readonly)
         if needs_ok:
             approved = bool(confirm and confirm(name, args, reason))   # no way to ask means no
             self.ctx.audit.log("approved" if approved else "denied", tool=name, args=args, reason=reason)

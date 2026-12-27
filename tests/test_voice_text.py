@@ -85,3 +85,30 @@ class Tanglish(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class Misheard(unittest.TestCase):
+    def test_close_sounding_wake_words_after_a_greeting(self):
+        for text, command in [("hey job is volume forty", "volume forty"), ("hey jar this open chrome", "open chrome"),
+                              ("hey jarvi lock", "lock"), ("hey jarves lock", "lock"), ("ok java is mute", "mute"),
+                              ("hey travis battery", "battery"), ("hey job is", "")]:
+            got = parse_wake(text)
+            self.assertTrue(got.woke, text)
+            self.assertEqual(got.command, command, text)
+
+    def test_ordinary_talk_still_ignored(self):
+        for text in ["hey there", "hey guys what's up", "hey service", "hey is anyone home", "hi answer", "hey the tories",
+                     "the tories", "job is volume", "hey jobs", "okay harvest", "hello charges lock", "travis is here"]:
+            self.assertFalse(parse_wake(text).woke, text)
+
+
+class SpokenNumbers(unittest.TestCase):
+    def test_digits(self):
+        from jarvis_pc.voice.numbers import digits
+        cases = {"volume forty": "volume 40", "set volume to forty five percent": "set volume to 45 percent",
+                 "timer for one hour thirty minutes": "timer for 1 hour 30 minutes", "brightness one hundred": "brightness 100",
+                 "open chrome": "open chrome", "twenty one": "21", "set a timer for ten seconds, please": "set a timer for 10 seconds, please",
+                 "volume 40": "volume 40", "": ""}
+        for spoken, expected in cases.items():
+            self.assertEqual(digits(spoken), expected, spoken)
+        self.assertEqual(digits(None), "")

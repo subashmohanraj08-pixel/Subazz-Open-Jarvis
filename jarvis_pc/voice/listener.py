@@ -15,6 +15,7 @@ from typing import Callable, List, Optional, Tuple
 
 from . import elevenlabs as E
 from . import tanglish
+from .numbers import digits
 from .speaker import Speaker, beep
 from .wake import parse_wake
 
@@ -96,7 +97,7 @@ class Assistant:
     def _execute(self, command: str) -> None:
         self._flags = []
         try:
-            reply = self.agent.run(command, confirm=self._confirm, emit=self._emit)
+            reply = self.agent.run(digits(command), confirm=self._confirm, emit=self._emit)
         except Exception as e:
             self._log(f"request failed: {type(e).__name__}")
             reply = FAILED

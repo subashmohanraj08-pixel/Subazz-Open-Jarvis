@@ -265,3 +265,62 @@ class ReviewFixes(Base):
         folder = self.root / "Startup"
         path = autostart.enable(folder, python="python.exe", project=Path("/p"))
         self.assertTrue(path.read_bytes().startswith(b"\xef\xbb\xbf"))
+
+
+class MicDiagnostics(Base):
+    def test_level_measures_loudness(self):
+        import array
+        from jarvis_pc.voice.cli import level
+        self.assertEqual(level(b""), 0)
+        self.assertEqual(level(b"\x00\x00" * 100), 0)
+        self.assertGreater(level(array.array("h", [8000, -8000] * 100).tobytes()), 50)
+        self.assertEqual(level(b"\x01"), 0)                # odd byte count does not crash
+
+    def test_mic_choice_is_saved_and_validated(self):
+        from jarvis_pc.voice.cli import mic_device
+        self.assertEqual(run_cli("voice", "--mic", "3")[0], 0)
+        self.assertEqual(mic_device(Config.load()), 3)
+        self.assertEqual(run_cli("voice", "--mic", "../x")[0], 1)
+        self.assertEqual(mic_device(Config.load()), 3)
+        run_cli("voice", "--mic", "")
+        self.assertIsNone(mic_device(Config.load()))
+
+    def test_hear_reports_a_silent_mic_and_a_working_one(self):
+        import array
+        from jarvis_pc.voice import cli as vc
+
+        def fake(chunks, final):
+            class Audio:
+                def __init__(self, device=None):
+                    self.device = device
+
+                def start(self):
+                    pass
+
+                def stop(self):
+                    pass
+
+                def read(self, t):
+                    return chunks.pop(0) if chunks else None
+
+            class Engine:
+                def __init__(self, path):
+                    pass
+
+                def feed(self, chunk):
+                    return (final, "") if final and chunk else (None, "")
+            return Audio, Engine
+
+        loud = array.array("h", [9000, -9000] * 100).tobytes()
+        for chunks, final, code, words in (([b"\x00\x00" * 100] * 3, None, 1, "almost no sound"),
+                                           ([loud] * 3, None, 1, "no words were recognised"),
+                                           ([loud] * 2, "hey jarvis", 0, "can hear you")):
+            Audio, Engine = fake(list(chunks), final)
+            ticks = iter([0, 0, 0, 0, 0, 0, 1000, 1000, 1000])
+            with mock.patch("jarvis_pc.voice.listener.AudioIn", Audio), mock.patch("jarvis_pc.voice.listener.VoskEngine", Engine), \
+                    mock.patch.object(vc.time, "time", lambda: next(ticks, 1000)):
+                out = io.StringIO()
+                with contextlib.redirect_stdout(out):
+                    got = vc._hear(Config(), seconds=5)
+            self.assertEqual(got, code, words)
+            self.assertIn(words, out.getvalue())

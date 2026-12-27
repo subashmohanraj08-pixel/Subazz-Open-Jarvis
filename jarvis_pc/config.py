@@ -26,6 +26,7 @@ DEFAULTS: Dict[str, Any] = {
     "voice_tts": "auto",                 # auto = ElevenLabs when it works, else this computer's own voice | elevenlabs | system
     "voice_stt": "offline",              # offline = Vosk only | auto = ElevenLabs Scribe when online | online
     "wake_model": "",                    # folder of the Vosk model; empty = ~/.jarvis/models/vosk-model-small-en-in-0.4
+    "mic_device": "",                    # microphone number or part of its name (see: voice --mics); empty = Windows default
     "wake_seconds": 8,                   # after "Hey Jarvis" alone, how long Jarvis waits for the command
     "eleven_key": "",                    # ElevenLabs API key (typed with: python -m jarvis_pc voice --ask-key)
     "eleven_url": "https://api.elevenlabs.io",

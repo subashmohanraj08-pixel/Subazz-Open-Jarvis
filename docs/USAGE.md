@@ -140,6 +140,8 @@ Set it up once on Windows (use `py -3` in place of `python`):
 
 Windows may need Settings > Privacy & security > Microphone > "Let desktop apps access your microphone" switched on.
 
+**Jarvis does not react?** Run `py -3 -m jarvis_pc voice --hear`. For 25 seconds it shows the microphone loudness and the words it recognised (on your screen only), then says what is wrong. `voice --mics` lists the microphones and `voice --mic <number>` picks one. `listen --show` prints what it hears while it runs.
+
 How it works and what to know:
 
 - **Offline and online.** Hearing "Hey Jarvis" and the command is done on your PC with Vosk, so it works without internet. Speaking uses ElevenLabs when it can, and falls back to your PC's own voice with no internet, no key, or no credits. The direct commands work offline; free-form answers need a brain (`python -m jarvis_pc brain`).

@@ -22,13 +22,13 @@ Meet Jarvis-PC 🚀, a personal AI assistant that lives on your own computer and
 - 🧠 Remember things about you: routine, important folders, contacts
 - 🐙 Look up your GitHub repos, READMEs and commits
 - 💬 Search your WhatsApp chats from an exported file
-- 🎙️ Say "Hey Jarvis" and a command (Chrome or Edge, while the tab is open)
+- 🎙️ Say "Hey Jarvis" and a command, in the browser tab or as a background voice assistant that talks back in Tanglish (`python -m jarvis_pc listen`)
 - 📸 Take screenshots, lock the screen, use the clipboard
 - 📊 Watch live CPU, memory and battery on a glowing arc-reactor dashboard
 
 ## 🗣️ 𝗧𝗮𝗹𝗸𝘀 𝗹𝗶𝗸𝗲 𝘆𝗼𝘂
 
-Jarvis understands English, தமிழ் and Tanglish. It works instantly with direct commands. Connect a free local model through Ollama and you can talk naturally, like "find my resume and open it". If the model goes offline, Jarvis keeps working with direct commands. Voice input works in Chrome and Edge 🎧.
+Jarvis understands English, தமிழ் and Tanglish. It works instantly with direct commands. Connect a free local model through Ollama and you can talk naturally, like "find my resume and open it". If the model goes offline, Jarvis keeps working with direct commands. Voice input works in Chrome and Edge 🎧. The background assistant needs no browser: it listens offline, answers with an ElevenLabs voice (or your PC's own), and can start with Windows. Setup is in `docs/USAGE.md`.
 
 ## 🛡️ 𝗦𝗮𝗳𝗲 𝗯𝘆 𝗱𝗲𝘀𝗶𝗴𝗻
 
@@ -50,6 +50,6 @@ Jarvis understands English, தமிழ் and Tanglish. It works instantly wit
 
 ## 💡 𝗕𝘂𝗶𝗹𝘁 𝗳𝗼𝗿 𝘁𝗶𝗻𝗸𝗲𝗿𝗲𝗿𝘀
 
-Add your own abilities in a few lines of Python. It uses only the standard library, comes with 115 automated tests, and the code is small enough to read in an afternoon. Works on Windows, macOS and Linux.
+Add your own abilities in a few lines of Python. It uses only the standard library, comes with 209 automated tests, and the code is small enough to read in an afternoon. Works on Windows, macOS and Linux.
 
 **Your computer, finally listening.** 🎙️

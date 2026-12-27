@@ -20,6 +20,21 @@ DEFAULTS: Dict[str, Any] = {
     "confirm_level": "risky",            # risky = ask only for risky actions, all = ask for everything
     "file_roots": [],                    # folders Jarvis may touch; empty = your home folder
     "voice_lang": "en-IN",
+    # Background voice assistant ("python -m jarvis_pc listen")
+    "reply_style": "tanglish",           # how the voice assistant talks: tanglish | english
+    "eleven_lang": "",                   # optional ElevenLabs language_code for Latin-script text, e.g. ta or en
+    "voice_tts": "auto",                 # auto = ElevenLabs when it works, else this computer's own voice | elevenlabs | system
+    "voice_stt": "offline",              # offline = Vosk only | auto = ElevenLabs Scribe when online | online
+    "wake_model": "",                    # folder of the Vosk model; empty = ~/.jarvis/models/vosk-model-small-en-in-0.4
+    "wake_seconds": 8,                   # after "Hey Jarvis" alone, how long Jarvis waits for the command
+    "eleven_key": "",                    # ElevenLabs API key (typed with: python -m jarvis_pc voice --ask-key)
+    "eleven_url": "https://api.elevenlabs.io",
+    "eleven_voice": "nUX4UWK0Tf1qh5zvFZWR",            # Mini (a library voice; may need a paid ElevenLabs plan)
+    "eleven_fallback_voice": "EXAVITQu4vr4xnSDxMaL",   # Sarah (premade; works on the free plan)
+    "eleven_model": "eleven_flash_v2_5",
+    "eleven_stt_model": "scribe_v2",
+    "eleven_monthly_chars": 3000,        # Jarvis stops using ElevenLabs after this many characters a month
+    "eleven_max_chars": 200,             # longer replies are shortened before they are spoken
 }
 
 

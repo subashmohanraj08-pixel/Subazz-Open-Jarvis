@@ -180,6 +180,12 @@ class ServerTests(Base):
         for key in ("brain", "cpu", "ram", "battery", "alerts"):
             self.assertIn(key, body)
 
+    def test_status_says_whether_the_background_voice_assistant_runs(self):
+        from jarvis_pc.voice import runtime
+        self.assertFalse(self.call("GET", "/api/status")[1]["voice_background"])
+        with mock.patch.object(runtime, "running", return_value={"pid": 1}):
+            self.assertTrue(self.call("GET", "/api/status")[1]["voice_background"])
+
     def test_foreign_host_header_is_refused(self):
         self.assertEqual(self.call("GET", "/", token=False, host="evil.example.com")[0], 403)
         self.assertEqual(self.call("GET", "/api/status", host=f"evil.example:{self.port}")[0], 403)

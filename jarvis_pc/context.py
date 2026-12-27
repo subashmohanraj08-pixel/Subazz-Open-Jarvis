@@ -30,6 +30,7 @@ class Context:
         self.audit = Audit(self.home / "audit.jsonl")
         self._events: List[Dict[str, str]] = []
         self._lock = threading.Lock()
+        self.voice_mode = False   # True in the background voice assistant: private data is never read aloud
 
     def private_data_ok(self) -> bool:
         """True only when every model Jarvis might talk to runs on this computer.
@@ -37,6 +38,8 @@ class Context:
         Contacts and WhatsApp messages are shown to the model, so they are withheld
         whenever a remote server could be the brain.
         """
+        if self.voice_mode:
+            return False          # spoken aloud: contacts and chats stay off the prompt
         mode = self.cfg.get("brain", "auto")
         if mode == "offline":
             return True

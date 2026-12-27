@@ -20,7 +20,7 @@ DIM, CYAN, AMBER, RED, RESET = "\033[2m", "\033[96m", "\033[93m", "\033[91m", "\
 
 
 def _setup_console() -> None:
-    if os.name == "nt":
+    if os.name == "nt" and sys.stdout is not None:   # pythonw has no console
         os.system("")  # switches on ANSI colours in Windows 10+ terminals
     for stream in (sys.stdout, sys.stderr):
         try:
@@ -202,7 +202,8 @@ def cmd_brain(args) -> int:
 def cmd_config(args) -> int:
     cfg = Config.load()
     print(f"File: {home_dir() / 'config.json'}")
-    print(json.dumps(dict(cfg), indent=2, ensure_ascii=False))
+    shown = {k: ("(saved, hidden)" if k.endswith("_key") and v else v) for k, v in dict(cfg).items()}
+    print(json.dumps(shown, indent=2, ensure_ascii=False))   # never print API keys: screenshots get shared
     return 0
 
 
@@ -237,6 +238,15 @@ def cmd_doctor(args) -> int:
     from .auth import Auth
     _row(True if Auth(home_dir()).is_set() else None, "Sign-in PIN",
          "set" if Auth(home_dir()).is_set() else "not set: run  python -m jarvis_pc pin")
+    from .voice import autostart, models, runtime
+    from .voice.elevenlabs import api_key
+    print()
+    live = runtime.running()
+    _row(True if live else None, 'Background voice ("Hey Jarvis" with no tab)', "running" if live else "not running: py -3 -m jarvis_pc listen")
+    _row(True if api_key(cfg) else None, "ElevenLabs voice key", "saved" if api_key(cfg) else "optional: py -3 -m jarvis_pc voice --ask-key (else this PC's own voice speaks)")
+    _row(True if models.installed(cfg) else None, "Offline speech model", "installed" if models.installed(cfg) else "needed for listen: py -3 -m jarvis_pc voice --get-model")
+    _row(True if autostart.status() else None, "Starts with Windows", "yes" if autostart.status() else "no: py -3 -m jarvis_pc voice --autostart on")
+    print()
     sock = socket.socket()
     try:
         sock.bind(("127.0.0.1", int(cfg["port"])))
@@ -275,6 +285,8 @@ def main(argv=None) -> int:
     pin = sub.add_parser("pin", help="set, change or remove the sign-in PIN")
     pin.add_argument("--remove", action="store_true", help="remove the PIN")
     pin.set_defaults(fn=cmd_pin)
+    from .voice.cli import add_parsers as add_voice_parsers
+    add_voice_parsers(sub)
     args = parser.parse_args(argv)
     return (args.fn if getattr(args, "fn", None) else cmd_chat)(args)
 

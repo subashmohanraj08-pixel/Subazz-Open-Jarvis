@@ -125,6 +125,18 @@ Press **Mic** in the web screen and speak. This uses your browser's built-in spe
 - Risky actions still show the Allow / Deny card and wait for you. Voice cannot approve them.
 - The **Mic** button pauses Hey Jarvis while you use it, then it resumes.
 
+### Natural talking in the browser (best accuracy)
+
+If the offline background assistant mishears you, use the web screen: Chrome's speech recognition is far more accurate than the small offline model, and it understands Tamil. Put three things together:
+
+1. **An AI brain** so Jarvis understands normal sentences. The free way that fits a small laptop is an online model, for example Google Gemini from [Google AI Studio](https://aistudio.google.com/): create an API key there, then run
+   `py -3 -m jarvis_pc brain --use openai --url https://generativelanguage.googleapis.com/v1beta/openai --model <name> --ask-key`
+   Model names change, so first run `py -3 -m jarvis_pc brain --use openai --url https://generativelanguage.googleapis.com/v1beta/openai --ask-key`, then `py -3 -m jarvis_pc brain --list-models`, and use a "flash" model from that list for `--model`. Free-tier limits are set by Google and can change. Online brains never see your contacts or WhatsApp chats.
+2. **The ElevenLabs voice** (`voice --ask-key` once). Tick **Speak replies** in the web screen and replies are spoken in that voice, in Tanglish, instead of the browser's robot voice. Without a key or credits it falls back to the browser voice.
+3. **Hey Jarvis** ticked, with the Jarvis tab or window left open (minimised is fine, closed is not).
+
+Chrome sends the audio you speak to Google for recognition, and the AI brain gets the text of your request. Leave this mode off if you do not want that; the offline background assistant below keeps everything on your PC.
+
 ### Background assistant (works with the tab closed)
 
 `python -m jarvis_pc listen` runs Jarvis as a voice assistant with no browser at all, like "Hey Siri". It listens on your microphone, wakes on "Hey Jarvis", runs the request and answers out loud, in Tanglish by default ("Chrome open pannitten, Boss.").

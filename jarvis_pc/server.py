@@ -18,7 +18,8 @@ from .agent import Agent
 from .auth import Auth, AuthError
 from .config import get_token
 from .context import Context
-from .voice import runtime
+from .voice import runtime, tanglish
+from .voice.speaker import Speaker
 
 WEB_DIR = Path(__file__).with_name("web")
 MAX_BODY = 64 * 1024
@@ -59,6 +60,26 @@ class JarvisServer(ThreadingHTTPServer):
         self.auth = Auth(ctx.home)
         self.jobs: "OrderedDict[str, Job]" = OrderedDict()
         self.busy = threading.Lock()
+        self._speaker: Optional[Speaker] = None
+        self._speak_lock = threading.Lock()
+        self._grabbed: list = []
+
+    def synth(self, text: str) -> Optional[bytes]:
+        """WAV audio of `text` in the ElevenLabs voice for the browser to play, or None to use the browser's voice."""
+        cfg = self.ctx.cfg
+        if cfg.get("voice_tts", "auto") == "system":
+            return None
+        with self._speak_lock:
+            if self._speaker is None:     # one Speaker, so its saved copies, usage count and blocked voices are shared
+                self._speaker = Speaker(cfg, player=lambda p: self._grabbed.append(Path(p)) or True, system=lambda t: False)
+            self._grabbed.clear()
+            spoken = self._speaker.say(tanglish.localize(text, str(cfg.get("reply_style", "tanglish"))))
+            if spoken.engine in ("elevenlabs", "saved") and self._grabbed:
+                try:
+                    return self._grabbed[-1].read_bytes()
+                except OSError:
+                    return None
+        return None
 
     def start_job(self, work) -> Optional[Job]:
         if not self.busy.acquire(blocking=False):
@@ -141,7 +162,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(403, {"error": "unexpected host name"})
         if path in ("/", "/index.html"):
             csp = ("default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; "
-                   "img-src 'self' data:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
+                   "img-src 'self' data:; media-src 'self' blob:; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'")
             html = (WEB_DIR / "index.html").read_bytes()
             return self._send(200, html, "text/html; charset=utf-8",
                               {"Content-Security-Policy": csp, "X-Frame-Options": "DENY"})
@@ -212,12 +233,20 @@ class Handler(BaseHTTPRequestHandler):
             srv.auth.logout(self._session())
             return self._json(200, {"ok": True})
 
+        if path == "/api/speak":
+            wav = srv.synth(str(body.get("text", ""))[:600])
+            if wav is None:
+                return self._json(200, {"fallback": True})
+            return self._send(200, wav, "audio/wav")
+
         if path == "/api/chat":
             text = str(body.get("text", "")).strip()[:2000]
             if not text:
                 return self._json(400, {"error": "empty message"})
+            spoken = bool(body.get("spoken"))
 
             def work(job: Job):
+                srv.ctx.spoken_reply = spoken
                 reply = srv.agent.run(text, confirm=job.ask, emit=job.events.append)
                 job.events.append({"kind": "final", "text": reply})
         elif path == "/api/action":

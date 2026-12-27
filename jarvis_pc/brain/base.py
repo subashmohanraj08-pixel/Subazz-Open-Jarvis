@@ -53,7 +53,8 @@ USER PROFILE (saved by the user; use it to personalise answers):
 
 def system_prompt(ctx) -> str:
     extra = ""
-    if getattr(ctx, "voice_mode", False) and str(ctx.cfg.get("reply_style", "tanglish")) == "tanglish":
+    if (getattr(ctx, "voice_mode", False) or getattr(ctx, "spoken_reply", False)) \
+            and str(ctx.cfg.get("reply_style", "tanglish")) == "tanglish":
         from ..voice.tanglish import PROMPT as TANGLISH
         extra = TANGLISH
     prof = profile.load(ctx)

@@ -30,6 +30,7 @@ class Context:
         self.audit = Audit(self.home / "audit.jsonl")
         self._events: List[Dict[str, str]] = []
         self._lock = threading.Lock()
+        self.spoken_reply = False  # the web screen is about to read the answer aloud: answer in short Tanglish
         self.voice_mode = False   # True in the background voice assistant: private data is never read aloud
 
     def private_data_ok(self) -> bool:

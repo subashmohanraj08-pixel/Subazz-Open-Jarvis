@@ -351,12 +351,31 @@ button:disabled { opacity: .45; cursor: not-allowed; }
     if (!o) { o = document.createElement("span"); o.className = "out"; step.append(o); }
     o.textContent = text; scroll();
   }
-  function speak(text) {
-    if (!els.speak.checked || !("speechSynthesis" in window)) return;
+  // Replies are read in the ElevenLabs voice when the server has one; otherwise the browser's own voice.
+  let audioEl = null, audioBusy = false;
+  function browserSpeak(text) {
+    if (!("speechSynthesis" in window)) return;
     speechSynthesis.cancel();
     const u = new SpeechSynthesisUtterance(String(text).slice(0, 400));
     u.lang = els.lang.value;
     speechSynthesis.speak(u);
+  }
+  async function speak(text) {
+    if (!els.speak.checked) return;
+    if (audioEl) { audioEl.pause(); audioEl = null; audioBusy = false; }
+    try {
+      const r = await fetch("/api/speak", { method: "POST", body: JSON.stringify({ text: String(text).slice(0, 600) }),
+        headers: { "X-Jarvis-Token": token, "X-Jarvis-Session": session, "Content-Type": "application/json" } });
+      if (r.ok && (r.headers.get("Content-Type") || "").startsWith("audio/")) {
+        const url = URL.createObjectURL(await r.blob());
+        const a = new Audio(url);
+        const done = () => { if (audioEl === a) { audioEl = null; audioBusy = false; } URL.revokeObjectURL(url); };
+        a.onended = done; a.onerror = done;
+        audioEl = a; audioBusy = true;
+        try { await a.play(); return; } catch (e) { done(); }
+      }
+    } catch (e) { /* no network to the server: fall through to the browser voice */ }
+    browserSpeak(text);
   }
 
   // ---------- approvals ----------
@@ -420,7 +439,7 @@ button:disabled { opacity: .45; cursor: not-allowed; }
     text = text.trim();
     if (!text || busy) return;
     els.input.value = ""; addUser(text);
-    runJob(() => api("/api/chat", { text }), false);
+    runJob(() => api("/api/chat", { text, spoken: els.speak.checked }), false);
   }
 
   // ---------- sign-in ----------
@@ -541,7 +560,7 @@ button:disabled { opacity: .45; cursor: not-allowed; }
     send(command);
   }
   function wakeHeard(text) {
-    if ("speechSynthesis" in window && speechSynthesis.speaking) return;  // never react to Jarvis's own voice
+    if (audioBusy || ("speechSynthesis" in window && speechSynthesis.speaking)) return;  // never react to Jarvis's own voice
     const p = parseWake(text);
     if (wake.armedUntil > Date.now()) {  // "Hey Jarvis" was already said; this phrase is the command
       wake.armedUntil = 0; render();

@@ -186,6 +186,61 @@ class ServerTests(Base):
         with mock.patch.object(runtime, "running", return_value={"pid": 1}):
             self.assertTrue(self.call("GET", "/api/status")[1]["voice_background"])
 
+    def test_speak_returns_the_elevenlabs_audio_or_asks_for_the_browser_voice(self):
+        from jarvis_pc.voice.speaker import Spoken
+        wav = self.root / "x.wav"
+        wav.write_bytes(b"RIFFfakewav")
+        said = []
+
+        class FakeSpeaker:
+            engine = "elevenlabs"
+
+            def __init__(self, cfg, player=None, system=None, **k):
+                self.player = player
+
+            def say(self, text):
+                said.append(text)
+                if FakeSpeaker.engine == "elevenlabs":
+                    self.player(wav)
+                return Spoken(FakeSpeaker.engine, "v", [])
+
+        with mock.patch.object(server_mod, "Speaker", FakeSpeaker):
+            self.ctx.cfg["reply_style"] = "tanglish"
+            status, body, resp = self.call("POST", "/api/speak", {"text": "Opened chrome."})
+            self.assertEqual(status, 200)
+            self.assertEqual(body, b"RIFFfakewav")
+            self.assertEqual(resp.getheader("Content-Type"), "audio/wav")
+            self.assertEqual(said, ["chrome open pannitten."])          # spoken in Tanglish
+            FakeSpeaker.engine = "none"
+            self.assertEqual(self.call("POST", "/api/speak", {"text": "hello"})[1], {"fallback": True})
+        self.ctx.cfg["voice_tts"] = "system"
+        self.assertEqual(self.call("POST", "/api/speak", {"text": "hello"})[1], {"fallback": True})
+
+    def test_speak_needs_the_token(self):
+        self.assertEqual(self.call("POST", "/api/speak", {"text": "x"}, token=False)[0], 401)
+
+    def test_page_allows_audio_blobs_only_from_itself(self):
+        csp = self.call("GET", "/", token=False)[2].getheader("Content-Security-Policy")
+        self.assertIn("media-src 'self' blob:", csp)
+
+    def test_spoken_requests_get_the_short_tanglish_instruction(self):
+        from jarvis_pc.brain.base import system_prompt
+        seen = []
+
+        class Peek(Brain):
+            label = "peek"
+
+            def decide(self, ctx, history):
+                seen.append(system_prompt(ctx))
+                return Decision(say="ok")
+
+        self.srv.agent = Agent(self.ctx, Peek())
+        for spoken in (True, False):
+            _, body, _ = self.call("POST", "/api/chat", {"text": "hi", "spoken": spoken})
+            self.wait_job(body["job"], lambda d, e: d["done"])
+        self.assertIn("Tanglish", seen[0])
+        self.assertNotIn("VOICE MODE", seen[1])
+
     def test_foreign_host_header_is_refused(self):
         self.assertEqual(self.call("GET", "/", token=False, host="evil.example.com")[0], 403)
         self.assertEqual(self.call("GET", "/api/status", host=f"evil.example:{self.port}")[0], 403)

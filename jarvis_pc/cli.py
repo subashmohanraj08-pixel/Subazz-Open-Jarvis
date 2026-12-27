@@ -159,6 +159,20 @@ def apply_brain_settings(cfg, use=None, model=None, url=None, key=None):
     return changed, ""
 
 
+def _list_models(cfg) -> int:
+    """Names of the models the saved online service offers (so you can copy one into --model)."""
+    from .brain.base import http_json
+    url, key = str(cfg["openai_url"]).rstrip("/"), str(cfg.get("openai_key", ""))
+    try:
+        data = http_json(url + "/models", headers={"Authorization": f"Bearer {key}"} if key else None, timeout=15)
+    except Exception as e:
+        print(f"Could not list models from {url} ({type(e).__name__}). Check the address and the key.")
+        return 1
+    names = sorted(str(m.get("id", "")).replace("models/", "") for m in (data.get("data") or []) if isinstance(m, dict))
+    print("\n".join(f"  {n}" for n in names if n) or "No models listed.")
+    return 0
+
+
 def cmd_brain(args) -> int:
     """Show which AI brain Jarvis uses, or switch it."""
     import getpass
@@ -173,6 +187,8 @@ def cmd_brain(args) -> int:
         cfg.save()
         print("Saved: " + ", ".join(changed))
         print("Restart Jarvis (close its window and start it again) for this to take effect.\n")
+    if getattr(args, "list_models", False):
+        return _list_models(cfg)
     brain = choose_brain(cfg)
     print(f"Brain setting:  {cfg['brain']}")
     print(f"Jarvis will use: {brain.label}")
@@ -279,6 +295,7 @@ def main(argv=None) -> int:
     brain.add_argument("--model", help="model name, for example llama3.2:1b")
     brain.add_argument("--url", help="server address, if it is not the default")
     brain.add_argument("--ask-key", action="store_true", help="enter an API key (hidden); only for --use openai")
+    brain.add_argument("--list-models", action="store_true", help="list the model names your online service offers")
     brain.set_defaults(fn=cmd_brain)
     sub.add_parser("config", help="show settings").set_defaults(fn=cmd_config)
     sub.add_parser("token", help="print the web UI token").set_defaults(fn=cmd_token)

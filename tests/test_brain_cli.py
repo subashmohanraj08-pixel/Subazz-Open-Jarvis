@@ -97,3 +97,32 @@ class BrainCommand(Base):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ListModels(Base):
+    def test_lists_names_without_the_models_prefix_and_sends_the_saved_key(self):
+        cfg = Config.load()
+        cfg.update({"openai_url": "https://example.test/v1", "openai_key": "SECRETKEY"})
+        cfg.save()
+        seen = {}
+
+        def fake(url, payload=None, headers=None, timeout=0):
+            seen.update(url=url, headers=headers)
+            return {"data": [{"id": "models/gemini-b"}, {"id": "models/gemini-a"}]}
+
+        out = io.StringIO()
+        with mock.patch("jarvis_pc.brain.base.http_json", fake), contextlib.redirect_stdout(out):
+            self.assertEqual(cli.main(["brain", "--list-models"]), 0)
+        self.assertEqual(seen["url"], "https://example.test/v1/models")
+        self.assertEqual(seen["headers"], {"Authorization": "Bearer SECRETKEY"})
+        self.assertEqual(out.getvalue().split(), ["gemini-a", "gemini-b"])
+        self.assertNotIn("SECRETKEY", out.getvalue())
+
+    def test_reports_a_failure_without_the_key(self):
+        cfg = Config.load()
+        cfg.update({"openai_key": "SECRETKEY"})
+        cfg.save()
+        out = io.StringIO()
+        with mock.patch("jarvis_pc.brain.base.http_json", side_effect=OSError("boom SECRETKEY")), contextlib.redirect_stdout(out):
+            self.assertEqual(cli.main(["brain", "--list-models"]), 1)
+        self.assertNotIn("SECRETKEY", out.getvalue())

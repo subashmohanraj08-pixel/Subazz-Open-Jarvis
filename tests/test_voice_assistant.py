@@ -118,7 +118,7 @@ class AssistantTests(Base):
 
     def test_online_transcript_replaces_a_misheard_one(self):
         a, calls = self.online("Hey Jarvis, open Spotify")
-        self.assertEqual(a.on_utterance("hey jar this open spot a fly", b"audio"), None)   # not woken locally -> ignored, never uploaded
+        self.assertEqual(a.on_utterance("please tell me open spot a fly", b"audio"), None)   # not woken locally -> ignored, never uploaded
         self.assertEqual(calls, [])
         self.assertEqual(a.on_utterance("hey jarvis open spot", b"audio"), "open Spotify")
         self.assertEqual(len(calls), 1)
@@ -305,3 +305,11 @@ class ReviewFixes(Base):
         self.assertGreaterEqual(Mic.flushed, 1)
         self.assertGreaterEqual(Engine.resets, 1)
         self.assertGreater(Engine.n, 1)            # kept going after the error
+
+
+class SpokenNumbersReachTheAgent(Base):
+    def test_number_words_become_digits(self):
+        agent, speaker = FakeAgent(), FakeSpeaker()
+        a = Assistant(self.ctx, agent, speaker, clock=lambda: 0.0)
+        a.on_utterance("hey job is set volume to forty five")
+        self.assertEqual(agent.commands, ["set volume to 45"])

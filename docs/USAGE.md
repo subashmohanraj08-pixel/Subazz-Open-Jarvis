@@ -151,6 +151,7 @@ How it works and what to know:
 - **Tanglish.** `voice --reply english` switches replies to English. Offline replies come from a built-in phrasebook; an AI brain is told to answer in Tanglish. If the pronunciation of Latin-letter Tamil sounds odd, try `voice --lang ta` (or `en`) and `voice --test` again.
 - **Safety by voice.** Nobody can click Allow by voice, so anything that needs approval (deleting, running commands, closing apps, power) is refused and Jarvis tells you to use the screen. Contacts, profile, WhatsApp, notes, remembered facts, folder listings and file contents are never read aloud. By voice Jarvis also will not save new facts or profile details, change the clipboard, open files, or start an app that is not on its known list; do those on the screen.
 - **Your mic.** Windows shows its microphone indicator while it runs. Audio is not saved. Other talk in the room is ignored and never sent anywhere. The log is `~/.jarvis/voice.log` (it holds status lines, not what you said).
+- **Misheard words.** The offline model sometimes writes "Hey Jarvis" as "hey job is" or "hey jar this"; close sounds are accepted after a greeting word. Spoken numbers ("volume forty five") are turned into digits before the command runs.
 - When it is running, the "Hey Jarvis" box in the web screen is paused so the two do not fight over the microphone.
 - Not covered yet: start-with-sign-in on macOS and Linux (run `listen` yourself there).
 
